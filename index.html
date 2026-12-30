@@ -47,30 +47,38 @@
 
     <!-- 지출 입력 -->
     <section id="screen-expense" class="screen" hidden>
-      <h2 id="expense-form-title">지출 입력</h2>
-      <form class="card" id="expense-form">
-        <label class="big-field">금액 <input class="amount" id="expense-amount" inputmode="numeric" placeholder="0원" autocomplete="off" required></label>
-        <label>날짜 <input type="date" id="expense-date" min="1900-01-01" max="9999-12-31" required></label>
-        <label>분류 <select id="expense-category"></select></label>
-        <label>메모 <input id="expense-memo" maxlength="50" placeholder="선택" autocomplete="off"></label>
-        <div class="buttons">
-          <button type="button" id="expense-cancel" hidden>취소</button>
-          <button type="submit" class="primary">저장</button>
-        </div>
-      </form>
-      <details class="card" id="category-settings">
-        <summary>분류 설정</summary>
-        <form id="category-form" class="category-line">
-          <input class="icon-input" id="category-icon" aria-label="아이콘" placeholder="💳" autocomplete="off">
-          <input class="name-input" id="category-name" aria-label="분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
-          <button type="submit" class="primary" id="category-submit">추가</button>
+      <div id="expense-new">
+        <h2>지출 입력</h2>
+        <form class="card" id="expense-form">
+          <label class="big-field">금액 <input class="amount" id="expense-amount" inputmode="numeric" placeholder="0원" autocomplete="off" required></label>
+          <label>날짜 <input type="date" id="expense-date" min="1900-01-01" max="9999-12-31" required></label>
+          <label>분류 <select id="expense-category"></select></label>
+          <label>메모 <input id="expense-memo" maxlength="50" placeholder="선택" autocomplete="off"></label>
+          <div class="buttons">
+            <button type="submit" class="primary">저장</button>
+          </div>
         </form>
-        <p class="hint">왼쪽 칸에는 키보드의 이모지(😀)를 입력하세요. PC에서는 Win + . 을 누르면 이모지 창이 열려요.</p>
-        <ul id="category-list" class="list"></ul>
-      </details>
-      <h2>지출 목록</h2>
+        <details class="card" id="category-settings">
+          <summary>분류 설정</summary>
+          <form id="category-form" class="category-line">
+            <input class="icon-input" id="category-icon" aria-label="아이콘" placeholder="💳" autocomplete="off">
+            <input class="name-input" id="category-name" aria-label="분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
+            <button type="submit" class="primary" id="category-submit">추가</button>
+          </form>
+          <p class="hint">왼쪽 칸에는 키보드의 이모지(😀)를 입력하세요. PC에서는 Win + . 을 누르면 이모지 창이 열려요.</p>
+          <ul id="category-list" class="list"></ul>
+        </details>
+      </div>
+      <div class="list-title">
+        <h2>지출 목록</h2>
+        <button type="button" id="expense-edit">수정</button>
+      </div>
       <p id="expense-total" class="hint"></p>
       <ul id="expense-list" class="list"></ul>
+      <div id="expense-edit-bar" class="buttons" hidden>
+        <button type="button" id="expense-edit-cancel">취소</button>
+        <button type="button" class="primary" id="expense-save">저장</button>
+      </div>
     </section>
 
     <!-- 고정비 -->

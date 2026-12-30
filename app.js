@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 let data = loadData();
 let currentMonth = toDateText(new Date()).slice(0, 7);
 let currentScreen = "home";
-let editingExpenseId = null; // 수정 중인 지출. 새로 입력할 때는 null
+let isEditingList = false;   // 지출 목록을 한꺼번에 수정하는 중인지
 let editingFixedId = null;   // 수정 중인 고정비
 let editingCategory = null;  // 이름을 수정 중인 분류
 
@@ -109,7 +109,7 @@ function renderHome(result) {
       <p class="big">${money(result.leftover)}</p>
       <p class="hint">월급에서 고정비, 저축, 생활비 예산, 용돈을 뺀 금액</p>
     </div>`;
-  $("recent-list").innerHTML = expenseItems(sortedExpenses().slice(0, 5), false);
+  $("recent-list").innerHTML = expenseItems(sortedExpenses().slice(0, 5));
 }
 
 function renderPlan(result) {
@@ -137,7 +137,7 @@ function sortedExpenses() {
   return getExpenses(data, currentMonth).reverse().sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function expenseItems(expenses, withButtons) {
+function expenseItems(expenses) {
   if (expenses.length === 0) return '<li class="empty">아직 지출이 없어요.</li>';
   return expenses.map((expense) => `
     <li>
@@ -146,7 +146,6 @@ function expenseItems(expenses, withButtons) {
         <small>${Number(expense.date.slice(5, 7))}월 ${Number(expense.date.slice(8))}일 · ${escapeHtml(expense.category)}</small>
       </span>
       <b>${formatWon(expense.amount)}</b>
-      ${withButtons ? itemButtons(expense.id) : ""}
     </li>`).join("");
 }
 
@@ -159,7 +158,13 @@ function itemButtons(id) {
 
 function renderExpenses(result) {
   $("expense-total").innerHTML = `합계 ${formatWon(result.spent)} · 생활비 남은 금액 ${money(result.livingLeft)}`;
-  $("expense-list").innerHTML = expenseItems(sortedExpenses(), true);
+  // 목록을 수정하는 동안에는 새 지출 입력과 분류 설정을 숨깁니다.
+  const expenses = sortedExpenses();
+  $("expense-new").hidden = isEditingList;
+  $("expense-edit").hidden = isEditingList || expenses.length === 0;
+  $("expense-edit-bar").hidden = !isEditingList;
+  $("expense-list").innerHTML = isEditingList
+    ? expenses.map(expenseEditRow).join("") : expenseItems(expenses);
   renderCategorySelect($("expense-category").value);
   renderCategoryList();
 }
@@ -187,16 +192,28 @@ function renderCategoryList() {
   }).join("");
 }
 
-// 지출 입력칸의 분류 목록을 채우고 selected를 고른 상태로 만듭니다.
-function renderCategorySelect(selected) {
+// 분류 선택 상자에 넣을 항목. 이미 삭제한 분류라도 selected라면 고를 수 있게 넣어 줍니다.
+function categoryOptions(selected) {
   const names = data.categories.map((category) => category.name);
-  // 이미 삭제한 분류의 지출을 수정할 때는 그 분류도 고를 수 있게 합니다.
-  const editing = data.expenses.find((item) => item.id === editingExpenseId);
-  if (editing && !names.includes(editing.category)) names.push(editing.category);
+  if (!names.includes(selected)) names.push(selected);
+  return names.map((name) =>
+    `<option value="${escapeHtml(name)}" ${name === selected ? "selected" : ""}>${escapeHtml(name)}</option>`).join("");
+}
 
-  $("expense-category").innerHTML = names
-    .map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
-  $("expense-category").value = names.includes(selected) ? selected : names[0];
+// 새 지출 입력칸의 분류를 채웁니다. 고른 분류가 없어졌으면 첫 분류를 고릅니다.
+function renderCategorySelect(selected) {
+  const exists = data.categories.some((category) => category.name === selected);
+  $("expense-category").innerHTML = categoryOptions(exists ? selected : data.categories[0].name);
+}
+
+function expenseEditRow(expense) {
+  return `<li class="edit-row" data-id="${escapeHtml(expense.id)}">
+    <select name="category" aria-label="분류">${categoryOptions(expense.category)}</select>
+    <input name="amount" class="amount" aria-label="금액" inputmode="numeric" autocomplete="off" value="${formatNumber(expense.amount)}">
+    <input name="date" type="date" aria-label="날짜" min="1900-01-01" max="9999-12-31" value="${expense.date}">
+    <input name="memo" aria-label="메모" maxlength="50" placeholder="메모" autocomplete="off" value="${escapeHtml(expense.memo)}">
+    <button type="button" data-action="toggle-delete">삭제</button>
+  </li>`;
 }
 
 function renderFixed(result) {
@@ -253,37 +270,46 @@ function renderReport(result) {
 document.querySelector("nav").addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  currentScreen = button.dataset.screen;
-  render();
+  if (button.dataset.screen !== currentScreen) {
+    if (!leaveExpenseList()) return;
+    currentScreen = button.dataset.screen;
+    render();
+  }
   window.scrollTo(0, 0);
 });
 
 function goToMonth(monthKey) {
   currentMonth = monthKey;
+  isEditingList = false;
   resetExpenseForm();
   resetFixedForm();
   resetCategoryForm();
   render();
 }
 
-$("prev-month").addEventListener("click", () => goToMonth(moveMonth(currentMonth, -1)));
-$("next-month").addEventListener("click", () => goToMonth(moveMonth(currentMonth, 1)));
+$("prev-month").addEventListener("click", () => {
+  if (leaveExpenseList()) goToMonth(moveMonth(currentMonth, -1));
+});
+$("next-month").addEventListener("click", () => {
+  if (leaveExpenseList()) goToMonth(moveMonth(currentMonth, 1));
+});
 
 // ---------- 금액 입력칸에 쉼표 넣기 ----------
 
-document.querySelectorAll(".amount").forEach((input) => {
-  input.addEventListener("input", () => {
-    // 쉼표가 생겨도 커서가 같은 숫자 옆에 있도록, 커서 뒤의 숫자 개수를 기억합니다.
-    const digitsAfter = input.value.slice(input.selectionStart).replace(/\D/g, "").length;
-    input.value = /\d/.test(input.value) ? formatNumber(parseAmount(input.value)) : "";
-    let position = input.value.length;
-    for (let count = 0; count < digitsAfter && position > 0; ) {
-      position -= 1;
-      if (/\d/.test(input.value[position])) count += 1;
-    }
-    input.setSelectionRange(position, position);
-  });
-});
+// 지출 목록의 입력칸은 나중에 생기므로, 칸마다가 아니라 문서 전체에서 한 번에 처리합니다.
+document.addEventListener("input", (event) => {
+  const input = event.target;
+  if (!input.matches(".amount")) return;
+  // 쉼표가 생겨도 커서가 같은 숫자 옆에 있도록, 커서 뒤의 숫자 개수를 기억합니다.
+  const digitsAfter = input.value.slice(input.selectionStart).replace(/\D/g, "").length;
+  input.value = /\d/.test(input.value) ? formatNumber(parseAmount(input.value)) : "";
+  let position = input.value.length;
+  for (let count = 0; count < digitsAfter && position > 0; ) {
+    position -= 1;
+    if (/\d/.test(input.value[position])) count += 1;
+  }
+  input.setSelectionRange(position, position);
+}, true);
 
 // ---------- 월 계획 ----------
 
@@ -296,22 +322,25 @@ $("plan-form").addEventListener("input", () => {
   });
 });
 
-// ---------- 지출 ----------
+// ---------- 새 지출 ----------
 
 function resetExpenseForm() {
-  editingExpenseId = null;
   $("expense-form").reset();
   renderCategorySelect(data.categories[0].name);
   const today = toDateText(new Date());
   $("expense-date").value = today.startsWith(currentMonth) ? today : currentMonth + "-01";
-  $("expense-form-title").textContent = "지출 입력";
-  $("expense-cancel").hidden = true;
+}
+
+// 이전 달에서 이어받은 계획을 이 달의 기록으로 확정합니다.
+function keepMonthPlan(copy, monthKey) {
+  const hasEarlierPlan = Object.keys(copy.months).some((key) => key < monthKey);
+  if (hasEarlierPlan) copy.months[monthKey] = getMonth(copy, monthKey);
 }
 
 $("expense-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const expense = {
-    id: editingExpenseId || makeId(),
+    id: makeId(),
     date: $("expense-date").value,
     amount: parseAmount($("expense-amount").value),
     category: $("expense-category").value,
@@ -322,40 +351,119 @@ $("expense-form").addEventListener("submit", (event) => {
 
   const monthKey = expense.date.slice(0, 7);
   const saved = changeData((copy) => {
-    const index = copy.expenses.findIndex((item) => item.id === expense.id);
-    if (index >= 0) copy.expenses[index] = expense;
-    else copy.expenses.push(expense);
-    // 이전 달에서 이어받은 계획을 이 달의 기록으로 확정합니다.
-    const hasEarlierPlan = Object.keys(copy.months).some((key) => key < monthKey);
-    if (hasEarlierPlan) copy.months[monthKey] = getMonth(copy, monthKey);
+    copy.expenses.push(expense);
+    keepMonthPlan(copy, monthKey);
   });
   if (!saved) return;
   if (monthKey !== currentMonth) goToMonth(monthKey); // 저장한 지출이 보이는 달로 이동
   else resetExpenseForm();
 });
 
-$("expense-cancel").addEventListener("click", resetExpenseForm);
+// ---------- 지출 목록 한꺼번에 수정 ----------
+
+// 화면의 입력칸을 읽어 고친 지출, 삭제할 지출, 잘못된 칸을 나눕니다.
+function readExpenseList() {
+  const result = { edited: [], deletedIds: [], invalidFields: [] };
+  document.querySelectorAll("#expense-list .edit-row").forEach((rowElement) => {
+    const original = data.expenses.find((item) => item.id === rowElement.dataset.id);
+    if (rowElement.classList.contains("deleted")) {
+      result.deletedIds.push(original.id);
+      return;
+    }
+    const field = (name) => rowElement.querySelector(`[name=${name}]`);
+    const value = (name) => field(name).value;
+    const expense = {
+      id: original.id,
+      date: value("date"),
+      amount: parseAmount(value("amount")),
+      category: value("category"),
+      memo: value("memo").trim(),
+    };
+    const isChanged = expense.date !== original.date || expense.amount !== original.amount ||
+      expense.category !== original.category || expense.memo !== original.memo.trim();
+    if (!isChanged) return;
+    result.edited.push(expense);
+    if (expense.amount === 0) result.invalidFields.push(field("amount"));
+    if (!isDateText(expense.date)) result.invalidFields.push(field("date"));
+  });
+  return result;
+}
+
+function hasUnsavedList() {
+  if (!isEditingList) return false;
+  const { edited, deletedIds } = readExpenseList();
+  return edited.length + deletedIds.length > 0;
+}
+
+// 목록 수정을 끝내도 되면 true. 저장하지 않은 내용이 있으면 먼저 물어봅니다.
+function leaveExpenseList() {
+  if (hasUnsavedList() && !confirm("저장하지 않은 내용이 있어요. 저장하지 않고 나갈까요?")) return false;
+  isEditingList = false;
+  return true;
+}
+
+$("expense-edit").addEventListener("click", () => {
+  isEditingList = true;
+  render();
+  window.scrollTo(0, 0);
+});
+
+$("expense-edit-cancel").addEventListener("click", () => {
+  if (leaveExpenseList()) render();
+});
 
 $("expense-list").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
+  const button = event.target.closest("[data-action=toggle-delete]");
   if (!button) return;
-  const expense = data.expenses.find((item) => item.id === button.dataset.id);
+  const rowElement = button.closest(".edit-row");
+  const isDeleted = rowElement.classList.toggle("deleted");
+  rowElement.querySelectorAll("input, select").forEach((field) => {
+    field.disabled = isDeleted;
+    field.classList.remove("invalid");
+  });
+  button.textContent = isDeleted ? "되돌리기" : "삭제";
+});
 
-  if (button.dataset.action === "edit") {
-    editingExpenseId = expense.id;
-    $("expense-date").value = expense.date;
-    $("expense-amount").value = formatNumber(expense.amount);
-    renderCategorySelect(expense.category);
-    $("expense-memo").value = expense.memo;
-    $("expense-form-title").textContent = "지출 수정";
-    $("expense-cancel").hidden = false;
-    window.scrollTo(0, 0);
-  } else if (confirm(`${expense.memo || expense.category} ${formatWon(expense.amount)}을 삭제할까요?`)) {
-    const deleted = changeData((copy) => {
-      copy.expenses = copy.expenses.filter((item) => item.id !== expense.id);
-    });
-    if (deleted && editingExpenseId === expense.id) resetExpenseForm();
+// 잘못된 칸을 고치기 시작하면 빨간 표시를 지웁니다.
+$("expense-list").addEventListener("input", (event) => {
+  event.target.classList.remove("invalid");
+});
+
+$("expense-save").addEventListener("click", () => {
+  const { edited, deletedIds, invalidFields } = readExpenseList();
+
+  if (invalidFields.length > 0) {
+    invalidFields.forEach((field) => field.classList.add("invalid"));
+    const isAmountMissing = invalidFields.some((field) => field.name === "amount");
+    alert(isAmountMissing ? "[지출 금액]을 입력해 주세요." : "날짜를 확인해 주세요.");
+    invalidFields[0].scrollIntoView({ block: "center" });
+    return;
   }
+  if (deletedIds.length > 0) {
+    const editedText = edited.length > 0 ? `${edited.length}건을 수정하고 ` : "";
+    if (!confirm(`${editedText}${deletedIds.length}건을 삭제할까요?`)) return;
+  }
+
+  isEditingList = false;
+  if (edited.length + deletedIds.length === 0) return render();
+
+  const saved = changeData((copy) => {
+    copy.expenses = copy.expenses
+      .filter((item) => !deletedIds.includes(item.id))
+      .map((item) => edited.find((expense) => expense.id === item.id) || item);
+    edited.forEach((expense) => keepMonthPlan(copy, expense.date.slice(0, 7)));
+  });
+  if (!saved) {
+    isEditingList = true; // 저장하지 못했으면 고친 내용을 그대로 둡니다.
+    return;
+  }
+  const movedCount = edited.filter((expense) => !expense.date.startsWith(currentMonth)).length;
+  if (movedCount > 0) alert(`날짜를 바꾼 ${movedCount}건은 그 날짜의 달로 옮겼어요.`);
+});
+
+// 저장하지 않고 창을 닫으려 하면 브라우저가 한 번 물어봅니다.
+window.addEventListener("beforeunload", (event) => {
+  if (hasUnsavedList()) event.preventDefault();
 });
 
 // ---------- 분류 설정 ----------
@@ -550,6 +658,7 @@ $("import-file").addEventListener("change", async (event) => {
 // 다른 탭에서 기록을 바꾸면 이 탭에도 반영합니다.
 window.addEventListener("storage", (event) => {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
+  if (hasUnsavedList()) alert("다른 탭에서 기록이 바뀌어 목록 수정을 취소했어요.");
   data = loadData();
   goToMonth(currentMonth);
 });
