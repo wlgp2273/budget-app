@@ -1,12 +1,6 @@
 // 저장, 화면 표시, 버튼 동작을 맡는 파일입니다. 계산은 calc.js에 있습니다.
 
 const STORAGE_KEY = "budget-app";
-// 분류 설정에서 고를 수 있는 아이콘. 원하는 이모지를 추가해도 됩니다.
-const ICON_CHOICES = [
-  "🛒", "🧻", "🍽️", "🚌", "📦", "💳", "☕", "🍺", "🍰", "🚗", "⛽", "✈️",
-  "🏠", "🛋️", "💡", "📱", "💊", "💪", "👕", "💄", "🎁", "🎬", "📚", "🐶",
-  "👶", "💐", "💑", "🧾",
-];
 const $ = (id) => document.getElementById(id);
 
 let data = loadData();
@@ -167,12 +161,30 @@ function renderExpenses(result) {
   $("expense-total").innerHTML = `합계 ${formatWon(result.spent)} · 생활비 남은 금액 ${money(result.livingLeft)}`;
   $("expense-list").innerHTML = expenseItems(sortedExpenses(), true);
   renderCategorySelect($("expense-category").value);
-  $("category-list").innerHTML = data.categories.map((category) => `
-    <li>
-      <span class="icon" aria-hidden="true">${escapeHtml(category.icon)}</span>
-      <span class="name">${escapeHtml(category.name)}</span>
+  renderCategoryList();
+}
+
+// 수정 중인 분류는 그 줄이 입력칸으로 바뀝니다.
+function renderCategoryList() {
+  $("category-list").innerHTML = data.categories.map((category) => {
+    const icon = escapeHtml(category.icon);
+    const name = escapeHtml(category.name);
+    if (category.name === editingCategory) {
+      return `<li>
+        <form id="category-edit-form" class="category-line">
+          <input class="icon-input" id="edit-category-icon" aria-label="아이콘" value="${icon}" data-icon="${icon}" placeholder="${DEFAULT_ICON}" autocomplete="off">
+          <input class="name-input" id="edit-category-name" aria-label="분류 이름" value="${name}" maxlength="10" autocomplete="off" required>
+          <button type="submit" class="primary">저장</button>
+          <button type="button" data-action="cancel" aria-label="취소">✕</button>
+        </form>
+      </li>`;
+    }
+    return `<li>
+      <span class="icon" aria-hidden="true">${icon}</span>
+      <span class="name">${name}</span>
       ${itemButtons(category.name)}
-    </li>`).join("");
+    </li>`;
+  }).join("");
 }
 
 // 지출 입력칸의 분류 목록을 채우고 selected를 고른 상태로 만듭니다.
@@ -348,29 +360,43 @@ $("expense-list").addEventListener("click", (event) => {
 
 // ---------- 분류 설정 ----------
 
-// 아이콘 고르는 칸을 그리고 selected를 고른 상태로 만듭니다.
-function renderIconPicker(selected) {
-  const icons = ICON_CHOICES.includes(selected) ? ICON_CHOICES : [selected, ...ICON_CHOICES];
-  $("icon-picker").innerHTML = icons.map((icon) => `
-    <label>
-      <input type="radio" name="category-icon" value="${escapeHtml(icon)}" ${icon === selected ? "checked" : ""}>
-      <span>${escapeHtml(icon)}</span>
-    </label>`).join("");
+// 글자에서 이모지만 골라냅니다. 👨‍👩‍👧처럼 여러 개가 합쳐진 이모지도 하나로 셉니다.
+function findEmojis(text) {
+  const letters = [...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(text)];
+  return letters.map((letter) => letter.segment)
+    .filter((letter) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(letter) && letter.length <= 20);
 }
+
+// 아이콘 칸에는 이모지 하나만 남깁니다. 새로 입력한 이모지가 있으면 그것으로 바꿉니다.
+function keepOneEmoji(input) {
+  const emojis = findEmojis(input.value);
+  const icon = emojis.find((emoji) => emoji !== input.dataset.icon) || emojis[0] || "";
+  input.dataset.icon = icon;
+  if (input.value !== icon) input.value = icon;
+}
+
+$("category-settings").addEventListener("input", (event) => {
+  // 한글처럼 글자를 조합하는 중에는 건드리지 않습니다.
+  if (event.target.matches(".icon-input") && !event.isComposing) keepOneEmoji(event.target);
+});
+$("category-settings").addEventListener("compositionend", (event) => {
+  if (event.target.matches(".icon-input")) keepOneEmoji(event.target);
+});
+$("category-settings").addEventListener("focusin", (event) => {
+  if (event.target.matches(".icon-input")) event.target.select();
+});
 
 function resetCategoryForm() {
   editingCategory = null;
   $("category-form").reset();
-  renderIconPicker(DEFAULT_ICON);
-  $("category-submit").textContent = "추가";
-  $("category-cancel").hidden = true;
+  $("category-icon").dataset.icon = "";
+  renderCategoryList();
 }
 
-$("category-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const oldName = editingCategory;
-  const newName = $("category-name").value.trim().replace(/\s+/g, " ");
-  const icon = document.querySelector("input[name=category-icon]:checked").value;
+// 새 분류를 추가할 때는 oldName이 null입니다.
+function saveCategory(oldName, iconText, nameText) {
+  const icon = findEmojis(iconText)[0] || DEFAULT_ICON;
+  const newName = nameText.trim().replace(/\s+/g, " ");
   if (newName === "") return alert("분류 이름을 입력해 주세요.");
   if (newName !== oldName && data.categories.some((category) => category.name === newName)) return alert("이미 있는 분류입니다.");
 
@@ -391,29 +417,34 @@ $("category-form").addEventListener("submit", (event) => {
   if (!saved) return;
   if (selected === oldName) renderCategorySelect(newName);
   resetCategoryForm();
+}
+
+$("category-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveCategory(null, $("category-icon").value, $("category-name").value);
 });
 
-$("category-cancel").addEventListener("click", resetCategoryForm);
+$("category-list").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveCategory(editingCategory, $("edit-category-icon").value, $("edit-category-name").value);
+});
 
 $("category-list").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  const name = button.dataset.id;
+  const { action, id: name } = event.target.closest("button")?.dataset ?? {};
 
-  if (button.dataset.action === "edit") {
+  if (action === "edit") {
     editingCategory = name;
-    $("category-name").value = name;
-    renderIconPicker(findIcon(data.categories, name));
-    $("category-submit").textContent = "저장";
-    $("category-cancel").hidden = false;
-    $("category-name").focus();
-  } else if (data.categories.length === 1) {
-    alert("분류는 하나 이상 있어야 합니다.");
-  } else if (confirm(`'${name}' 분류를 삭제할까요? 이미 적은 지출은 그대로 남습니다.`)) {
-    const deleted = changeData((copy) => {
+    renderCategoryList();
+    $("edit-category-name").focus();
+  } else if (action === "cancel") {
+    editingCategory = null;
+    renderCategoryList();
+  } else if (action === "delete") {
+    if (data.categories.length === 1) return alert("분류는 하나 이상 있어야 합니다.");
+    if (!confirm(`'${name}' 분류를 삭제할까요? 이미 적은 지출은 그대로 남습니다.`)) return;
+    changeData((copy) => {
       copy.categories = copy.categories.filter((category) => category.name !== name);
     });
-    if (deleted && editingCategory === name) resetCategoryForm();
   }
 });
 

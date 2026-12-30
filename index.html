@@ -60,17 +60,12 @@
       </form>
       <details class="card" id="category-settings">
         <summary>분류 설정</summary>
-        <form id="category-form">
-          <label>이름 <input id="category-name" maxlength="10" placeholder="예: 의료" autocomplete="off" required></label>
-          <fieldset>
-            <legend>아이콘</legend>
-            <div id="icon-picker"></div>
-          </fieldset>
-          <div class="buttons">
-            <button type="button" id="category-cancel" hidden>취소</button>
-            <button type="submit" class="primary" id="category-submit">추가</button>
-          </div>
+        <form id="category-form" class="category-line">
+          <input class="icon-input" id="category-icon" aria-label="아이콘" placeholder="💳" autocomplete="off">
+          <input class="name-input" id="category-name" aria-label="분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
+          <button type="submit" class="primary" id="category-submit">추가</button>
         </form>
+        <p class="hint">왼쪽 칸에는 키보드의 이모지(😀)를 입력하세요. PC에서는 Win + . 을 누르면 이모지 창이 열려요.</p>
         <ul id="category-list" class="list"></ul>
       </details>
       <h2>지출 목록</h2>
