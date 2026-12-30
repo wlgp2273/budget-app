@@ -8,10 +8,11 @@ const DEFAULT_CATEGORIES = [
   { name: "교통", icon: "🚌" },
   { name: "기타", icon: "📦" },
 ];
+const DEFAULT_FIXED_CATEGORIES = ["주거", "통신", "보험", "구독", "대출", "기타"]; // 고정비 분류는 이름만 있습니다.
 const DEFAULT_ICON = "💳"; // 아이콘을 알 수 없는 분류에 표시합니다.
 
 function emptyData() {
-  return { version: 1, categories: [...DEFAULT_CATEGORIES], months: {}, expenses: [] };
+  return { version: 1, categories: [...DEFAULT_CATEGORIES], fixedCategories: [...DEFAULT_FIXED_CATEGORIES], months: {}, expenses: [] };
 }
 
 function emptyMonth() {
@@ -49,6 +50,11 @@ function moveMonth(monthKey, step) {
 
 // ---------- 월 계획 ----------
 
+// 고정비 목록을 복사합니다. 새 달에는 아직 안 냈으므로 납부 체크는 풉니다.
+function copyFixed(fixed) {
+  return fixed.map((item) => ({ ...item, paid: false, actual: 0 }));
+}
+
 // 저장된 계획이 있으면 그것을, 없으면 가장 가까운 이전 달을 복사해서 돌려줍니다.
 function getMonth(data, monthKey) {
   if (data.months[monthKey]) return data.months[monthKey];
@@ -57,10 +63,7 @@ function getMonth(data, monthKey) {
   if (!previousKey) return emptyMonth();
 
   const copy = JSON.parse(JSON.stringify(data.months[previousKey]));
-  copy.fixed.forEach((item) => {
-    item.paid = false;
-    item.actual = 0;
-  });
+  copy.fixed = copyFixed(copy.fixed);
   return copy;
 }
 
@@ -131,7 +134,7 @@ function isValidMonth(month) {
     isAmount(month.savings) && isAmount(month.livingBudget) &&
     Array.isArray(month.fixed) &&
     month.fixed.every((item) => isObject(item) &&
-      typeof item.name === "string" && item.name.trim() !== "" &&
+      isName(item.category) &&
       isAmount(item.amount) && isAmount(item.actual) && typeof item.paid === "boolean") &&
     hasUniqueIds(month.fixed);
 }
@@ -152,6 +155,25 @@ function updateOldCategories(data) {
     data.categories = data.categories.map((item) =>
       (typeof item === "string" ? { name: item, icon: findIcon([], item) } : item));
   }
+
+  // 예전 고정비에는 이름이 있었습니다. 분류를 따로 고르지 않은 항목은 이름을 분류로 옮깁니다.
+  if (data.fixedCategories === undefined) data.fixedCategories = [...DEFAULT_FIXED_CATEGORIES];
+  if (isObject(data.months)) {
+    Object.values(data.months).forEach((month) => {
+      if (!isObject(month) || !Array.isArray(month.fixed)) return;
+      month.fixed.forEach((item) => {
+        if (!isObject(item)) return;
+        if (item.category === undefined) item.category = "기타";
+        if (item.category === "기타" && isName(item.name)) {
+          item.category = item.name.trim();
+          if (Array.isArray(data.fixedCategories) && !data.fixedCategories.includes(item.category)) {
+            data.fixedCategories.push(item.category);
+          }
+        }
+        delete item.name;
+      });
+    });
+  }
   return data;
 }
 
@@ -165,9 +187,13 @@ function isValidCategories(categories) {
     new Set(categories.map((item) => item.name)).size === categories.length;
 }
 
+function isValidFixedCategories(names) {
+  return Array.isArray(names) && names.length > 0 && names.every(isName) && new Set(names).size === names.length;
+}
+
 function isValidData(data) {
   return isObject(data) && data.version === 1 &&
-    isValidCategories(data.categories) &&
+    isValidCategories(data.categories) && isValidFixedCategories(data.fixedCategories) &&
     isObject(data.months) &&
     Object.entries(data.months).every(([key, month]) => isDateText(key + "-01") && isValidMonth(month)) &&
     Array.isArray(data.expenses) &&

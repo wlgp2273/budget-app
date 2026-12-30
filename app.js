@@ -8,7 +8,8 @@ let currentMonth = toDateText(new Date()).slice(0, 7);
 let currentScreen = "home";
 let isEditingList = false;   // 지출 목록을 한꺼번에 수정하는 중인지
 let editingFixedId = null;   // 수정 중인 고정비
-let editingCategory = null;  // 이름을 수정 중인 분류
+let editingCategory = null;  // 수정 중인 지출 분류
+let editingFixedCategory = null; // 수정 중인 고정비 분류
 
 // ---------- 저장 ----------
 
@@ -193,22 +194,25 @@ function renderCategoryList() {
 }
 
 // 분류 선택 상자에 넣을 항목. 이미 삭제한 분류라도 selected라면 고를 수 있게 넣어 줍니다.
-function categoryOptions(selected) {
-  const names = data.categories.map((category) => category.name);
-  if (!names.includes(selected)) names.push(selected);
-  return names.map((name) =>
+function categoryOptions(names, selected) {
+  const choices = names.includes(selected) ? names : [...names, selected];
+  return choices.map((name) =>
     `<option value="${escapeHtml(name)}" ${name === selected ? "selected" : ""}>${escapeHtml(name)}</option>`).join("");
+}
+
+function expenseCategoryNames() {
+  return data.categories.map((category) => category.name);
 }
 
 // 새 지출 입력칸의 분류를 채웁니다. 고른 분류가 없어졌으면 첫 분류를 고릅니다.
 function renderCategorySelect(selected) {
-  const exists = data.categories.some((category) => category.name === selected);
-  $("expense-category").innerHTML = categoryOptions(exists ? selected : data.categories[0].name);
+  const names = expenseCategoryNames();
+  $("expense-category").innerHTML = categoryOptions(names, names.includes(selected) ? selected : names[0]);
 }
 
 function expenseEditRow(expense) {
   return `<li class="edit-row" data-id="${escapeHtml(expense.id)}">
-    <select name="category" aria-label="분류">${categoryOptions(expense.category)}</select>
+    <select name="category" aria-label="분류">${categoryOptions(expenseCategoryNames(), expense.category)}</select>
     <input name="amount" class="amount" aria-label="금액" inputmode="numeric" autocomplete="off" value="${formatNumber(expense.amount)}">
     <input name="date" type="date" aria-label="날짜" min="1900-01-01" max="9999-12-31" value="${expense.date}">
     <input name="memo" aria-label="메모" maxlength="50" placeholder="메모" autocomplete="off" value="${escapeHtml(expense.memo)}">
@@ -220,8 +224,8 @@ function renderFixed(result) {
   const fixed = getMonth(data, currentMonth).fixed;
   $("fixed-list").innerHTML = fixed.map((item) => `
     <li>
-      <input type="checkbox" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)} 납부" ${item.paid ? "checked" : ""}>
-      <span class="name">${escapeHtml(item.name)}
+      <input type="checkbox" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.category)} 납부" ${item.paid ? "checked" : ""}>
+      <span class="name">${escapeHtml(item.category)}
         <small>${item.paid ? "실제 납부 " + formatWon(item.actual) : "아직 안 냄"}</small>
       </span>
       <b>${formatWon(item.amount)}</b>
@@ -229,6 +233,32 @@ function renderFixed(result) {
     </li>`).join("") || '<li class="empty">아직 고정비가 없어요.</li>';
   $("fixed-summary").innerHTML =
     row("계획 합계", result.fixedPlan) + row("지금까지 낸 금액", result.fixedPaid);
+  renderFixedCategorySelect($("fixed-category").value);
+  renderFixedCategoryList();
+}
+
+// 고정비 입력칸의 분류를 채웁니다. 고른 분류가 없어졌으면 첫 분류를 고릅니다.
+function renderFixedCategorySelect(selected) {
+  // 이미 삭제한 분류의 고정비를 수정할 때는 그 분류도 그대로 둡니다.
+  const editing = getMonth(data, currentMonth).fixed.find((item) => item.id === editingFixedId);
+  const canKeep = data.fixedCategories.includes(selected) || (editing && editing.category === selected);
+  $("fixed-category").innerHTML = categoryOptions(data.fixedCategories, canKeep ? selected : data.fixedCategories[0]);
+}
+
+function renderFixedCategoryList() {
+  $("fixed-category-list").innerHTML = data.fixedCategories.map((category) => {
+    const name = escapeHtml(category);
+    if (category === editingFixedCategory) {
+      return `<li>
+        <form class="category-line">
+          <input class="name-input" id="edit-fixed-category-name" aria-label="고정비 분류 이름" value="${name}" maxlength="10" autocomplete="off" required>
+          <button type="submit" class="primary">저장</button>
+          <button type="button" data-action="cancel" aria-label="취소">✕</button>
+        </form>
+      </li>`;
+    }
+    return `<li><span class="name">${name}</span>${itemButtons(category)}</li>`;
+  }).join("");
 }
 
 function renderReport(result) {
@@ -254,7 +284,8 @@ function renderReport(result) {
     <div class="card">
       <b>고정비</b>
       ${row("계획", result.fixedPlan)}
-      ${row(result.unpaidCount ? "실제 (안 낸 것은 계획 금액)" : "실제", result.fixedActual)}
+      ${row("낸 금액", result.fixedPaid)}
+      ${row(`아직 안 낸 금액 (${result.unpaidCount}건)`, result.fixedActual - result.fixedPaid)}
       ${row("차이", result.fixedDifference, "total")}
     </div>
     <div class="card">
@@ -284,6 +315,7 @@ function goToMonth(monthKey) {
   resetExpenseForm();
   resetFixedForm();
   resetCategoryForm();
+  resetFixedCategoryForm();
   render();
 }
 
@@ -466,7 +498,7 @@ window.addEventListener("beforeunload", (event) => {
   if (hasUnsavedList()) event.preventDefault();
 });
 
-// ---------- 분류 설정 ----------
+// ---------- 지출 분류 설정 ----------
 
 // 글자에서 이모지만 골라냅니다. 👨‍👩‍👧처럼 여러 개가 합쳐진 이모지도 하나로 셉니다.
 function findEmojis(text) {
@@ -561,6 +593,7 @@ $("category-list").addEventListener("click", (event) => {
 function resetFixedForm() {
   editingFixedId = null;
   $("fixed-form").reset();
+  renderFixedCategorySelect(data.fixedCategories[0]);
   $("fixed-form-title").textContent = "고정비 추가";
   $("fixed-actual-label").hidden = true;
   $("fixed-cancel").hidden = true;
@@ -568,24 +601,36 @@ function resetFixedForm() {
 
 $("fixed-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = $("fixed-name").value.trim();
+  const category = $("fixed-category").value;
   const amount = parseAmount($("fixed-amount").value);
-  if (name === "") return alert("이름을 입력해 주세요.");
 
   const saved = changeMonth((month) => {
     const item = month.fixed.find((fixed) => fixed.id === editingFixedId);
     if (item) {
-      item.name = name;
+      item.category = category;
       item.amount = amount;
       if (item.paid) item.actual = parseAmount($("fixed-actual").value);
     } else {
-      month.fixed.push({ id: makeId(), name, amount, paid: false, actual: 0 });
+      month.fixed.push({ id: makeId(), category, amount, paid: false, actual: 0 });
     }
   });
   if (saved) resetFixedForm();
 });
 
 $("fixed-cancel").addEventListener("click", resetFixedForm);
+
+$("fixed-copy").addEventListener("click", () => {
+  const previous = getMonth(data, moveMonth(currentMonth, -1)).fixed;
+  if (previous.length === 0) return alert("불러올 데이터가 없습니다.");
+
+  const count = getMonth(data, currentMonth).fixed.length;
+  if (count > 0 && !confirm(`지금 있는 고정비 ${count}건을 지우고 이전 달 목록으로 바꿀까요? 납부 체크도 풀립니다.`)) return;
+
+  const saved = changeMonth((month) => {
+    month.fixed = copyFixed(previous);
+  });
+  if (saved) resetFixedForm();
+});
 
 $("fixed-list").addEventListener("change", (event) => {
   const checked = event.target.checked;
@@ -606,18 +651,80 @@ $("fixed-list").addEventListener("click", (event) => {
 
   if (button.dataset.action === "edit") {
     editingFixedId = item.id;
-    $("fixed-name").value = item.name;
+    renderFixedCategorySelect(item.category);
     $("fixed-amount").value = formatNumber(item.amount);
     $("fixed-actual").value = formatNumber(item.actual);
     $("fixed-actual-label").hidden = !item.paid;
     $("fixed-form-title").textContent = "고정비 수정";
     $("fixed-cancel").hidden = false;
     window.scrollTo(0, 0);
-  } else if (confirm(`${item.name} 항목을 이 달에서 삭제할까요?`)) {
+  } else if (confirm(`${item.category} ${formatWon(item.amount)} 항목을 이 달에서 삭제할까요?`)) {
     const deleted = changeMonth((month) => {
       month.fixed = month.fixed.filter((fixed) => fixed.id !== item.id);
     });
     if (deleted && editingFixedId === item.id) resetFixedForm();
+  }
+});
+
+// ---------- 고정비 분류 설정 ----------
+
+function resetFixedCategoryForm() {
+  editingFixedCategory = null;
+  $("fixed-category-form").reset();
+  renderFixedCategoryList();
+}
+
+// 새 분류를 추가할 때는 oldName이 null입니다.
+function saveFixedCategory(oldName, nameText) {
+  const newName = nameText.trim().replace(/\s+/g, " ");
+  if (newName === "") return alert("분류 이름을 입력해 주세요.");
+  if (newName !== oldName && data.fixedCategories.includes(newName)) return alert("이미 있는 분류입니다.");
+
+  const selected = $("fixed-category").value;
+  const saved = changeData((copy) => {
+    if (oldName === null) {
+      copy.fixedCategories.push(newName);
+      return;
+    }
+    // 이름을 바꾸면 모든 달의 고정비 분류 이름도 함께 바꿉니다.
+    copy.fixedCategories = copy.fixedCategories.map((name) => (name === oldName ? newName : name));
+    Object.values(copy.months).forEach((month) => {
+      month.fixed.forEach((item) => {
+        if (item.category === oldName) item.category = newName;
+      });
+    });
+  });
+  if (!saved) return;
+  if (selected === oldName) renderFixedCategorySelect(newName);
+  resetFixedCategoryForm();
+}
+
+$("fixed-category-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveFixedCategory(null, $("fixed-category-name").value);
+});
+
+$("fixed-category-list").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveFixedCategory(editingFixedCategory, $("edit-fixed-category-name").value);
+});
+
+$("fixed-category-list").addEventListener("click", (event) => {
+  const { action, id: name } = event.target.closest("button")?.dataset ?? {};
+
+  if (action === "edit") {
+    editingFixedCategory = name;
+    renderFixedCategoryList();
+    $("edit-fixed-category-name").focus();
+  } else if (action === "cancel") {
+    editingFixedCategory = null;
+    renderFixedCategoryList();
+  } else if (action === "delete") {
+    if (data.fixedCategories.length === 1) return alert("분류는 하나 이상 있어야 합니다.");
+    if (!confirm(`'${name}' 분류를 삭제할까요? 이미 등록한 고정비는 그대로 남습니다.`)) return;
+    changeData((copy) => {
+      copy.fixedCategories = copy.fixedCategories.filter((category) => category !== name);
+    });
   }
 });
 

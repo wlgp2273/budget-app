@@ -85,7 +85,7 @@
     <section id="screen-fixed" class="screen" hidden>
       <h2 id="fixed-form-title">고정비 추가</h2>
       <form class="card" id="fixed-form">
-        <label>이름 <input id="fixed-name" maxlength="30" placeholder="예: 월세" autocomplete="off" required></label>
+        <label>분류 <select id="fixed-category"></select></label>
         <label>계획 금액 <input class="amount" id="fixed-amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
         <label id="fixed-actual-label" hidden>실제 납부액 <input class="amount" id="fixed-actual" inputmode="numeric" placeholder="0" autocomplete="off"></label>
         <div class="buttons">
@@ -93,7 +93,18 @@
           <button type="submit" class="primary">저장</button>
         </div>
       </form>
-      <h2>고정비 목록</h2>
+      <details class="card">
+        <summary>분류 설정</summary>
+        <form id="fixed-category-form" class="category-line">
+          <input class="name-input" id="fixed-category-name" aria-label="고정비 분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
+          <button type="submit" class="primary" id="fixed-category-submit">추가</button>
+        </form>
+        <ul id="fixed-category-list" class="list"></ul>
+      </details>
+      <div class="list-title">
+        <h2>고정비 목록</h2>
+        <button type="button" id="fixed-copy">이전 달 불러오기</button>
+      </div>
       <p class="hint">냈으면 체크하세요. 낸 금액이 계획과 다르면 체크한 뒤 수정을 누르세요.</p>
       <ul id="fixed-list" class="list"></ul>
       <div class="card" id="fixed-summary"></div>

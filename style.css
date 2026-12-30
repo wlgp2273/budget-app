@@ -216,7 +216,7 @@ summary { display: flex; align-items: center; justify-content: space-between; mi
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "›"; color: var(--gray); font-size: 24px; line-height: 1; transition: transform 0.15s; }
 details[open] summary::after { transform: rotate(90deg); }
-#category-form { margin: 24px 0 10px; }
+#category-form, #fixed-category-form { margin: 24px 0 10px; }
 .category-line { display: flex; gap: 6px; width: 100%; }
 .category-line input {
   min-width: 0;
@@ -240,8 +240,8 @@ details[open] summary::after { transform: rotate(90deg); }
   .category-line .icon-input { flex-basis: 42px; }
   .category-line button { padding: 4px 9px; }
 }
-#category-list { margin-top: 12px; padding: 0; }
-#category-list .item-buttons { width: auto; }
+#category-list, #fixed-category-list { margin-top: 12px; padding: 0; }
+#category-list .item-buttons, #fixed-category-list .item-buttons { width: auto; }
 
 /* 동그란 납부 체크 */
 .list input[type="checkbox"] {
