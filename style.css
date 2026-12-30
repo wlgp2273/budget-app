@@ -1,0 +1,238 @@
+/* 색을 바꾸고 싶으면 여기만 고치면 됩니다 */
+:root {
+  --blue: #1b6fe8;
+  --blue-light: #e8f3ff;
+  --red: #e02d3f;
+  --text: #191f28;
+  --text-soft: #4e5968;
+  --gray: #64707e;
+  --field: #f2f4f6;
+  --background: #f2f4f6;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  background: var(--background);
+  color: var(--text);
+  font-family: Pretendard, -apple-system, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums; /* 숫자 폭을 같게 해서 금액 줄을 맞춥니다 */
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+  word-break: keep-all;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 위쪽 달 이동 */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 16px;
+  background: var(--background);
+}
+header button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0 0 3px;
+  background: transparent;
+  color: var(--gray);
+  font-size: 26px;
+  line-height: 1;
+}
+
+main { padding: 0 14px; }
+h1 { min-width: 120px; margin: 0; font-size: 17px; font-weight: 700; text-align: center; }
+h2 { margin: 32px 8px 12px; font-size: 20px; font-weight: 700; }
+.screen > h2:first-child { margin-top: 12px; font-size: 24px; }
+p { margin: 0; }
+.hint { margin-bottom: 10px; color: var(--gray); font-size: 14px; }
+.screen > .hint { padding: 0 8px; }
+
+.card { margin: 12px 0; padding: 22px; background: white; border-radius: 22px; }
+.card > .hint:last-child { margin-bottom: 0; }
+.card > p:first-child:not(.hint) { color: var(--text-soft); font-size: 15px; font-weight: 600; }
+.card > b { font-size: 17px; }
+
+/* 버튼과 입력칸 */
+button {
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--text-soft);
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: transform 0.1s, opacity 0.1s;
+}
+button:active { opacity: 0.75; transform: scale(0.97); }
+button.primary { background: var(--blue); color: white; font-size: 17px; }
+.buttons { display: flex; gap: 8px; margin-top: 20px; }
+.buttons button { flex: 1; }
+.buttons .primary { flex: 2; }
+
+label { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--text-soft); font-size: 15px; font-weight: 500; }
+label:last-child { margin-bottom: 0; }
+label input, label select {
+  flex: 1;
+  min-width: 0;
+  max-width: 65%;
+  min-height: 50px;
+  margin-left: auto;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px보다 작으면 아이폰에서 화면이 확대됩니다 */
+}
+label select {
+  padding-right: 38px;
+  appearance: none;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364707e' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 18px;
+}
+label input:focus, label select:focus { outline: 2px solid var(--blue); outline-offset: -2px; }
+::placeholder { color: #75808d; opacity: 1; }
+.amount { font-weight: 700; text-align: right; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* 지출 화면 맨 위의 큰 금액 칸 */
+label.big-field { flex-direction: column; align-items: stretch; gap: 0; margin-bottom: 18px; }
+.big-field input {
+  max-width: none;
+  min-height: 60px;
+  margin: 0;
+  padding: 4px 0;
+  border-bottom: 2px solid #d1d6db;
+  border-radius: 0;
+  background: transparent;
+  font-size: 32px;
+  font-weight: 700;
+  text-align: left;
+}
+.big-field input:focus { border-color: var(--blue); outline: 0; }
+
+/* 금액 표시 */
+.big { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.4; overflow-wrap: anywhere; }
+.main-card .big { font-size: clamp(28px, 9.8vw, 38px); } /* 좁은 화면에서는 작게 */
+.minus { color: var(--red); }
+.row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 15px; }
+.row > :first-child { color: var(--gray); }
+.row > :last-child { font-weight: 600; white-space: nowrap; }
+.row.total { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--field); font-size: 17px; }
+.row.total > :first-child { color: var(--text); font-weight: 700; }
+.row.total > :last-child { font-weight: 700; }
+.row.total > :last-child:not(.minus) { color: var(--blue); }
+/* 월 계획에서 빼는 금액은 경고가 아니므로 빨간색으로 표시하지 않습니다 */
+#plan-summary .row:not(.total) > .minus { color: var(--text); }
+.main-card .big + .row, .main-card .hint + .row { margin-top: 16px; }
+
+/* 생활비 사용 막대 */
+progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 16px 0 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
+  appearance: none;
+}
+progress::-webkit-progress-bar { background: transparent; }
+progress::-webkit-progress-value { border-radius: 10px; background: var(--blue); }
+progress::-moz-progress-bar { border-radius: 10px; background: var(--blue); }
+progress.over::-webkit-progress-value { background: var(--red); }
+progress.over::-moz-progress-bar { background: var(--red); }
+
+/* 목록 */
+.list { margin: 0; padding: 8px 22px; background: white; border-radius: 22px; list-style: none; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 0; }
+.list .icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--field);
+  font-size: 20px;
+}
+.list .name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.list small { display: block; color: var(--gray); font-size: 13px; font-weight: 400; }
+.list .empty { justify-content: center; padding: 28px 0; color: var(--gray); font-size: 15px; }
+.item-buttons { display: flex; justify-content: flex-end; gap: 6px; width: 100%; }
+.item-buttons button { min-height: 40px; padding: 4px 14px; border-radius: 10px; font-size: 13px; }
+
+/* 분류 설정 (누르면 펼쳐집니다) */
+summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: -11px 0; font-weight: 600; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "›"; color: var(--gray); font-size: 24px; line-height: 1; transition: transform 0.15s; }
+details[open] summary::after { transform: rotate(90deg); }
+#category-form { margin-top: 24px; }
+fieldset { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+legend { padding: 0 0 8px; color: var(--text-soft); font-size: 15px; font-weight: 500; }
+#icon-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+#icon-picker label { position: relative; display: block; margin: 0; cursor: pointer; }
+#icon-picker input { position: absolute; inset: 0; width: 100%; max-width: none; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#icon-picker span { display: grid; place-items: center; height: 44px; border-radius: 12px; background: var(--field); font-size: 22px; }
+#icon-picker input:checked + span { background: var(--blue-light); box-shadow: inset 0 0 0 2px var(--blue); }
+#icon-picker input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 1px; }
+#category-list { margin-top: 12px; padding: 0; }
+#category-list .item-buttons { width: auto; }
+
+/* 동그란 납부 체크 */
+.list input[type="checkbox"] {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border-radius: 50%;
+  background: #d1d6db url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 12.5l3.5 3.5 7.5-8'/%3E%3C/svg%3E") center / 24px no-repeat;
+  appearance: none;
+  cursor: pointer;
+}
+.list input[type="checkbox"]:checked { background-color: var(--blue); }
+
+/* 하단 메뉴 */
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 480px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: white;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -1px 12px rgb(25 31 40 / 7%);
+}
+nav button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 6px 2px;
+  background: transparent;
+  color: var(--gray);
+  font-size: 12px;
+  font-weight: 500;
+}
+nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+nav button[aria-current="page"] { color: var(--text); font-weight: 700; }
+nav button[aria-current="page"] svg { stroke-width: 2.4; }
