@@ -77,6 +77,17 @@ function getExpenses(data, monthKey) {
   return data.expenses.filter((expense) => expense.date.startsWith(monthKey + "-"));
 }
 
+// 분류별 지출 합계를 금액이 큰 순서로 돌려줍니다. share는 전체 지출에서 차지하는 비율(0~1)입니다.
+function sumByCategory(expenses) {
+  const total = sum(expenses.map((expense) => expense.amount));
+  const names = [...new Set(expenses.map((expense) => expense.category))];
+  return names.map((name) => {
+    const items = expenses.filter((expense) => expense.category === name);
+    const amount = sum(items.map((expense) => expense.amount));
+    return { name, amount, count: items.length, share: amount / total };
+  }).sort((a, b) => b.amount - a.amount);
+}
+
 function calculate(data, monthKey) {
   const month = getMonth(data, monthKey);
 

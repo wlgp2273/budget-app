@@ -8,7 +8,8 @@ let currentMonth = toDateText(new Date()).slice(0, 7);
 let currentScreen = "home";
 let isEditingList = false;   // 지출 목록을 한꺼번에 수정하는 중인지
 let cardItems = null;        // 저장하기 전에 확인하는 중인 엑셀 내역
-let editingFixedId = null;   // 수정 중인 고정비
+let editingExpenseId = null; // 입력 창에서 수정 중인 지출. 새 지출이면 null
+let editingFixedId = null;   // 입력 창에서 수정 중인 고정비. 새 고정비면 null
 let editingCategory = null;  // 수정 중인 지출 분류
 let editingFixedCategory = null; // 수정 중인 고정비 분류
 
@@ -88,6 +89,9 @@ function render() {
     else button.removeAttribute("aria-current");
   });
 
+  $("add-button").hidden = !["expense", "fixed"].includes(currentScreen) || isEditingList || cardItems !== null;
+  $("add-button").setAttribute("aria-label", currentScreen === "fixed" ? "고정비 추가" : "지출 입력");
+
   const result = calculate(data, currentMonth);
   renderHome(result);
   renderPlan(result);
@@ -96,22 +100,38 @@ function render() {
   renderReport(result);
 }
 
+function progressBar(label, value, max, isOver = false) {
+  return `<progress class="${isOver ? "over" : ""}" aria-label="${label}" max="${max || 1}" value="${value}"></progress>`;
+}
+
 function renderHome(result) {
   const guide = result.salary === 0
     ? '<div class="card">먼저 아래 <b>월 계획</b>에서 월급과 예산을 입력해 주세요.</div>' : "";
   $("home-summary").innerHTML = `${guide}
     <div class="card main-card">
-      <p>생활비 남은 금액</p>
+      <p>남은 생활비</p>
       <p class="big">${money(result.livingLeft)}</p>
-      <progress class="${result.livingLeft < 0 ? "over" : ""}" aria-label="생활비 사용 비율" max="${result.livingBudget || 1}" value="${result.spent}"></progress>
-      <p class="hint">예산 ${formatWon(result.livingBudget)} 중 ${formatWon(result.spent)} 사용</p>
+      ${progressBar("생활비 사용 비율", result.spent, result.livingBudget, result.livingLeft < 0)}
+      <p class="hint">${formatWon(result.spent)} 사용 · 예산 ${formatWon(result.livingBudget)}</p>
     </div>
-    <div class="card">
-      <p>남는 돈</p>
-      <p class="big">${money(result.leftover)}</p>
-      <p class="hint">월급에서 고정비, 저축, 생활비 예산, 용돈을 뺀 금액</p>
+    <div class="two-cards">
+      <button type="button" data-go="plan">남는 돈 <b>${money(result.leftover)}</b></button>
+      <button type="button" data-go="fixed">안 낸 고정비 <b>${result.unpaidCount}건</b></button>
     </div>`;
-  $("recent-list").innerHTML = expenseItems(sortedExpenses().slice(0, 5));
+  $("category-stats").innerHTML = sumByCategory(getExpenses(data, currentMonth)).map(categoryStat).join("") ||
+    '<li class="empty">아직 지출이 없어요.<br>지출 화면에서 적으면 분류별로 보여 드려요.</li>';
+}
+
+// 분류 하나의 금액과 비율. 막대 전체 길이가 이번 달 지출 전체(100%)입니다.
+function categoryStat({ name, amount, count, share }) {
+  const percent = Math.round(share * 100);
+  return `<li>
+    <span class="icon" aria-hidden="true">${escapeHtml(findIcon(data.categories, name))}</span>
+    <div>
+      <p><span>${escapeHtml(name)} <small>${count}건</small></span><b>${formatWon(amount)}</b></p>
+      <p><span class="bar" aria-hidden="true"><i style="width: ${share * 100}%"></i></span><small>${percent === 0 ? "1% 미만" : percent + "%"}</small></p>
+    </div>
+  </li>`;
 }
 
 function renderPlan(result) {
@@ -139,16 +159,38 @@ function sortedExpenses() {
   return getExpenses(data, currentMonth).reverse().sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function expenseItems(expenses) {
-  if (expenses.length === 0) return '<li class="empty">아직 지출이 없어요.</li>';
-  return expenses.map((expense) => `
-    <li>
+const EMPTY_EXPENSE = '<li class="empty">아직 지출이 없어요.<br>+ 버튼을 눌러 적어 보세요.</li>';
+
+// 지출 한 줄. 누르면 수정 창이 열립니다.
+function expenseItem(expense) {
+  return `<li>
+    <button type="button" class="item" data-id="${escapeHtml(expense.id)}">
       <span class="icon" aria-hidden="true">${escapeHtml(findIcon(data.categories, expense.category))}</span>
-      <span class="name">${escapeHtml(expense.memo || expense.category)}
-        <small>${Number(expense.date.slice(5, 7))}월 ${Number(expense.date.slice(8))}일 · ${escapeHtml(expense.category)}</small>
-      </span>
+      <span class="name">${escapeHtml(expense.memo || expense.category)}<small>${expense.memo ? escapeHtml(expense.category) : ""}</small></span>
       <b>${formatWon(expense.amount)}</b>
-    </li>`).join("");
+    </button>
+  </li>`;
+}
+
+// 목록 위에 붙는 작은 제목과 합계
+function listGroup(title, amount, items) {
+  return `<div class="group-title"><h3>${title}</h3><span>${formatWon(amount)}</span></div><ul class="list">${items}</ul>`;
+}
+
+function weekday(dateText) {
+  const [year, month, day] = dateText.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("ko-KR", { weekday: "long" });
+}
+
+// 지출을 날짜별로 묶어 보여 줍니다.
+function expenseGroups(expenses) {
+  if (expenses.length === 0) return `<ul class="list first">${EMPTY_EXPENSE}</ul>`;
+  const dates = [...new Set(expenses.map((expense) => expense.date))];
+  return dates.map((date) => {
+    const items = expenses.filter((expense) => expense.date === date);
+    return listGroup(`${Number(date.slice(8))}일 ${weekday(date)}`,
+      sum(items.map((expense) => expense.amount)), items.map((expense) => expenseItem(expense)).join(""));
+  }).join("");
 }
 
 function itemButtons(id) {
@@ -159,17 +201,24 @@ function itemButtons(id) {
 }
 
 function renderExpenses(result) {
-  $("expense-total").innerHTML = `합계 ${formatWon(result.spent)} · 생활비 남은 금액 ${money(result.livingLeft)}`;
-  // 목록을 수정하는 동안에는 새 지출 입력과 분류 설정을 숨깁니다.
+  const leftText = result.livingLeft < 0
+    ? `<b class="minus">${formatWon(-result.livingLeft)}</b> 초과` : `<b>${formatWon(result.livingLeft)}</b> 남음`;
+  $("expense-total").innerHTML = `
+    <p>이번 달 지출</p>
+    <p class="big">${formatWon(result.spent)}</p>
+    ${progressBar("생활비 사용 비율", result.spent, result.livingBudget, result.livingLeft < 0)}
+    <p>예산 ${formatWon(result.livingBudget)} 중 ${leftText}</p>`;
+
+  // 모두 수정하거나 엑셀을 확인하는 동안에는 그 내용만 보여 줍니다.
   const expenses = sortedExpenses();
-  $("expense-new").hidden = isEditingList || cardItems !== null;
+  $("expense-top").hidden = isEditingList || cardItems !== null;
   $("expense-saved").hidden = cardItems !== null;
   $("card-preview").hidden = cardItems === null;
-  $("expense-edit").hidden = isEditingList || expenses.length === 0;
+  $("expense-edit").hidden = expenses.length === 0;
+  $("expense-edit-title").hidden = !isEditingList;
   $("expense-edit-bar").hidden = !isEditingList;
   $("expense-list").innerHTML = isEditingList
-    ? expenses.map(expenseEditRow).join("") : expenseItems(expenses);
-  renderCategorySelect($("expense-category").value);
+    ? `<ul class="list">${expenses.map(expenseEditRow).join("")}</ul>` : expenseGroups(expenses);
   renderCategoryList();
 }
 
@@ -207,10 +256,13 @@ function expenseCategoryNames() {
   return data.categories.map((category) => category.name);
 }
 
-// 새 지출 입력칸의 분류를 채웁니다. 고른 분류가 없어졌으면 첫 분류를 고릅니다.
-function renderCategorySelect(selected) {
-  const names = expenseCategoryNames();
-  $("expense-category").innerHTML = categoryOptions(names, names.includes(selected) ? selected : names[0]);
+// 입력 창에서 분류를 고르는 버튼들. 이미 삭제한 분류라도 selected라면 넣어 줍니다.
+function categoryChoices(names, selected, iconOf) {
+  const choices = names.includes(selected) ? names : [...names, selected];
+  return choices.map((name) => `<label>
+    <input type="radio" name="category" value="${escapeHtml(name)}" ${name === selected ? "checked" : ""}>
+    <span>${iconOf ? `<i aria-hidden="true">${escapeHtml(iconOf(name))}</i>` : ""}${escapeHtml(name)}</span>
+  </label>`).join("");
 }
 
 function expenseEditRow(expense) {
@@ -228,29 +280,37 @@ function expenseFields(expense) {
     <input name="memo" aria-label="메모" maxlength="50" placeholder="메모" autocomplete="off" value="${escapeHtml(expense.memo)}">`;
 }
 
-function renderFixed(result) {
-  const fixed = getMonth(data, currentMonth).fixed;
-  $("fixed-list").innerHTML = fixed.map((item) => `
-    <li>
-      <input type="checkbox" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.category)} 납부" ${item.paid ? "checked" : ""}>
-      <span class="name">${escapeHtml(item.category)}
-        <small>${item.paid ? "실제 납부 " + formatWon(item.actual) : "아직 안 냄"}</small>
-      </span>
-      <b>${formatWon(item.amount)}</b>
-      ${itemButtons(item.id)}
-    </li>`).join("") || '<li class="empty">아직 고정비가 없어요.</li>';
-  $("fixed-summary").innerHTML =
-    row("계획 합계", result.fixedPlan) + row("지금까지 낸 금액", result.fixedPaid);
-  renderFixedCategorySelect($("fixed-category").value);
-  renderFixedCategoryList();
+function fixedItem(item) {
+  let details = "계획 금액";
+  if (item.paid) details = item.actual === item.amount ? "실제 납부" : `계획 ${formatWon(item.amount)}`;
+  return `<li>
+    <input type="checkbox" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.category)} 납부" ${item.paid ? "checked" : ""}>
+    <button type="button" class="item arrow" data-id="${escapeHtml(item.id)}">
+      <span class="name">${escapeHtml(item.category)}<small>${details}</small></span>
+      <b>${formatWon(item.paid ? item.actual : item.amount)}</b>
+    </button>
+  </li>`;
 }
 
-// 고정비 입력칸의 분류를 채웁니다. 고른 분류가 없어졌으면 첫 분류를 고릅니다.
-function renderFixedCategorySelect(selected) {
-  // 이미 삭제한 분류의 고정비를 수정할 때는 그 분류도 그대로 둡니다.
-  const editing = getMonth(data, currentMonth).fixed.find((item) => item.id === editingFixedId);
-  const canKeep = data.fixedCategories.includes(selected) || (editing && editing.category === selected);
-  $("fixed-category").innerHTML = categoryOptions(data.fixedCategories, canKeep ? selected : data.fixedCategories[0]);
+function renderFixed(result) {
+  const fixed = getMonth(data, currentMonth).fixed;
+  let paidText = `<b>${formatWon(result.fixedPaid)}</b> 냈어요 · ${result.unpaidCount}건 남음`;
+  if (fixed.length === 0) paidText = "월세, 통신비처럼 매달 내는 돈을 적어요.";
+  else if (result.unpaidCount === 0) paidText = "<b>모두 냈어요</b>";
+  $("fixed-summary").innerHTML = `
+    <p>이번 달 고정비</p>
+    <p class="big">${formatWon(result.fixedActual)}</p>
+    ${progressBar("고정비 납부 비율", result.fixedPaid, result.fixedActual)}
+    <p>${paidText}</p>`;
+
+  const unpaid = fixed.filter((item) => !item.paid);
+  const paid = fixed.filter((item) => item.paid);
+  let html = "";
+  if (unpaid.length > 0) html += listGroup("아직 안 냈어요", result.fixedActual - result.fixedPaid, unpaid.map(fixedItem).join(""));
+  if (paid.length > 0) html += listGroup("냈어요", result.fixedPaid, paid.map(fixedItem).join(""));
+  $("fixed-list").innerHTML = html ||
+    '<ul class="list first"><li class="empty">아직 고정비가 없어요.<br>+ 버튼을 눌러 추가하세요.</li></ul>';
+  renderFixedCategoryList();
 }
 
 function renderFixedCategoryList() {
@@ -304,25 +364,83 @@ function renderReport(result) {
     </div>`;
 }
 
+// ---------- 아래에서 올라오는 창과 안내 ----------
+
+document.querySelectorAll(".sheet").forEach((sheet) => {
+  // 창 바깥의 어두운 부분을 누르거나 ✕를 누르면 닫습니다.
+  let isPressedOutside = false;
+  sheet.addEventListener("pointerdown", (event) => {
+    isPressedOutside = event.target === sheet;
+  });
+  sheet.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close]") || (event.target === sheet && isPressedOutside)) sheet.close();
+  });
+});
+
+function closeSheets() {
+  document.querySelectorAll(".sheet[open]").forEach((sheet) => sheet.close());
+}
+
+document.querySelectorAll("[data-open]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.open === "category-sheet") resetCategoryForm();
+    if (button.dataset.open === "fixed-category-sheet") resetFixedCategoryForm();
+    $(button.dataset.open).showModal();
+  });
+});
+
+// 휴대폰 키보드가 창을 가리지 않도록, 키보드 높이만큼 창을 올립니다.
+function fitSheetToKeyboard() {
+  const view = window.visualViewport;
+  const keyboard = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
+  document.documentElement.style.setProperty("--keyboard", keyboard + "px");
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", fitSheetToKeyboard);
+  window.visualViewport.addEventListener("scroll", fitSheetToKeyboard);
+}
+
+// 화면 아래에 잠깐 나왔다 사라지는 안내
+let toastTimer = null;
+function showToast(text) {
+  $("toast").textContent = text;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2500);
+}
+
 // ---------- 화면과 달 이동 ----------
 
-document.querySelector("nav").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  if (button.dataset.screen !== currentScreen) {
+function goToScreen(screen) {
+  if (screen !== currentScreen) {
     if (!leaveExpenseList()) return;
-    currentScreen = button.dataset.screen;
+    currentScreen = screen;
     render();
   }
   window.scrollTo(0, 0);
+}
+
+document.querySelector("nav").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button) goToScreen(button.dataset.screen);
+});
+
+// 홈의 "남는 돈", "안 낸 고정비"
+$("screen-home").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-go]");
+  if (button) goToScreen(button.dataset.go);
+});
+
+$("add-button").addEventListener("click", () => {
+  if (currentScreen === "fixed") openFixedSheet(null);
+  else openExpenseSheet(null);
 });
 
 function goToMonth(monthKey) {
   currentMonth = monthKey;
   isEditingList = false;
   cardItems = null;
-  resetExpenseForm();
-  resetFixedForm();
+  closeSheets();
   resetCategoryForm();
   resetFixedCategoryForm();
   render();
@@ -363,14 +481,50 @@ $("plan-form").addEventListener("input", () => {
   });
 });
 
-// ---------- 새 지출 ----------
+// ---------- 지출 한 건 입력, 수정 ----------
 
-function resetExpenseForm() {
-  $("expense-form").reset();
-  renderCategorySelect(data.categories[0].name);
+// expense가 null이면 새 지출을 입력합니다.
+function openExpenseSheet(expense) {
+  const names = expenseCategoryNames();
   const today = toDateText(new Date());
-  $("expense-date").value = today.startsWith(currentMonth) ? today : currentMonth + "-01";
+  editingExpenseId = expense ? expense.id : null;
+  $("expense-sheet-title").textContent = expense ? "지출 수정" : "지출 입력";
+  $("expense-amount").value = expense ? formatNumber(expense.amount) : "";
+  $("expense-category").innerHTML = categoryChoices(names, expense ? expense.category : names[0],
+    (name) => findIcon(data.categories, name));
+  $("expense-date").value = expense ? expense.date : (today.startsWith(currentMonth) ? today : currentMonth + "-01");
+  $("expense-memo").value = expense ? expense.memo : "";
+  $("expense-delete").hidden = !expense;
+  renderDateText();
+  $("expense-sheet").showModal();
 }
+
+// "2026-12-31" → "오늘 (12월 31일)" 또는 "12월 29일 화요일"
+function renderDateText() {
+  const date = $("expense-date").value;
+  if (!isDateText(date)) {
+    $("expense-date-text").textContent = "날짜 선택";
+    return;
+  }
+  const today = toDateText(new Date());
+  const yearText = date.slice(0, 4) === today.slice(0, 4) ? "" : date.slice(0, 4) + "년 ";
+  const dayText = `${yearText}${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`;
+  $("expense-date-text").textContent = date === today ? `오늘 (${dayText})` : `${dayText} ${weekday(date)}`;
+}
+
+$("expense-date").addEventListener("input", renderDateText);
+$("expense-date").addEventListener("click", (event) => {
+  try {
+    event.target.showPicker(); // PC에서도 줄 아무 곳이나 누르면 달력이 열립니다.
+  } catch (error) {
+    // 달력을 직접 열 수 없는 브라우저에서는 기본 방식대로 입력합니다.
+  }
+});
+
+$("expense-list").addEventListener("click", (event) => {
+  const button = event.target.closest(".item");
+  if (button) openExpenseSheet(data.expenses.find((expense) => expense.id === button.dataset.id));
+});
 
 // 이전 달에서 이어받은 계획을 이 달의 기록으로 확정합니다.
 function keepMonthPlan(copy, monthKey) {
@@ -380,24 +534,36 @@ function keepMonthPlan(copy, monthKey) {
 
 $("expense-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const expense = {
-    id: makeId(),
+  const fields = {
     date: $("expense-date").value,
     amount: parseAmount($("expense-amount").value),
-    category: $("expense-category").value,
+    category: $("expense-form").elements.category.value,
     memo: $("expense-memo").value.trim(),
   };
-  if (!isDateText(expense.date)) return alert("날짜를 확인해 주세요.");
-  if (expense.amount === 0) return alert("금액은 1원 이상 입력해 주세요.");
+  if (!isDateText(fields.date)) return alert("날짜를 확인해 주세요.");
+  if (fields.amount === 0) return alert("금액은 1원 이상 입력해 주세요.");
 
-  const monthKey = expense.date.slice(0, 7);
+  const monthKey = fields.date.slice(0, 7);
+  const isNew = editingExpenseId === null;
   const saved = changeData((copy) => {
-    copy.expenses.push(expense);
+    if (isNew) copy.expenses.push({ id: makeId(), ...fields });
+    else Object.assign(copy.expenses.find((expense) => expense.id === editingExpenseId), fields);
     keepMonthPlan(copy, monthKey);
   });
   if (!saved) return;
+  $("expense-sheet").close();
   if (monthKey !== currentMonth) goToMonth(monthKey); // 저장한 지출이 보이는 달로 이동
-  else resetExpenseForm();
+  showToast(isNew ? `${formatWon(fields.amount)}을 기록했어요.` : "수정했어요.");
+});
+
+$("expense-delete").addEventListener("click", () => {
+  if (!confirm("이 지출을 삭제할까요?")) return;
+  const deleted = changeData((copy) => {
+    copy.expenses = copy.expenses.filter((expense) => expense.id !== editingExpenseId);
+  });
+  if (!deleted) return;
+  $("expense-sheet").close();
+  showToast("삭제했어요.");
 });
 
 // ---------- 지출 목록 한꺼번에 수정 ----------
@@ -517,7 +683,7 @@ $("expense-save").addEventListener("click", () => {
     return;
   }
   const movedCount = edited.filter((expense) => !expense.date.startsWith(currentMonth)).length;
-  if (movedCount > 0) alert(`날짜를 바꾼 ${movedCount}건은 그 날짜의 달로 옮겼어요.`);
+  showToast(movedCount > 0 ? `날짜를 바꾼 ${movedCount}건은 그 날짜의 달로 옮겼어요.` : "저장했어요.");
 });
 
 // 저장하지 않고 창을 닫으려 하면 브라우저가 한 번 물어봅니다.
@@ -568,17 +734,6 @@ async function readExcelSheets(file) {
   return Object.values(book.Sheets).map((sheet) => XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }));
 }
 
-// 직접 입력과 카드 내역 불러오기 중 하나만 보여 줍니다.
-function showInputTab(isCard) {
-  $("tab-typed").setAttribute("aria-pressed", String(!isCard));
-  $("tab-card").setAttribute("aria-pressed", String(isCard));
-  $("expense-form").hidden = isCard;
-  $("card-upload").hidden = !isCard;
-}
-
-$("tab-typed").addEventListener("click", () => showInputTab(false));
-$("tab-card").addEventListener("click", () => showInputTab(true));
-
 $("card-file-button").addEventListener("click", () => $("card-file").click());
 
 $("card-file").addEventListener("change", async (event) => {
@@ -604,6 +759,7 @@ $("card-file").addEventListener("change", async (event) => {
   event.target.value = ""; // 같은 파일을 다시 고를 수 있게 비웁니다.
   button.disabled = false;
   $("card-file-text").textContent = "엑셀 파일 선택";
+  if (!$("card-sheet").open) return; // 읽는 동안 창을 닫았으면 그만둡니다.
   if (errorText) return alert(errorText);
 
   const items = results.flatMap((result) => result.items);
@@ -618,6 +774,7 @@ $("card-file").addEventListener("change", async (event) => {
   }
   isEditingList = false;
   currentScreen = "expense";
+  $("card-sheet").close();
   cardItems = prepareCardItems(items, data);
   renderCardPreview(canceled, unreadable);
   render();
@@ -698,14 +855,13 @@ $("card-save").addEventListener("click", () => {
     cardItems = previewItems; // 저장하지 못했으면 확인하던 내용을 그대로 둡니다.
     return;
   }
-  showInputTab(false);
   goToMonth(monthKeys.includes(currentMonth) ? currentMonth : monthKeys.at(-1));
   window.scrollTo(0, 0);
   const counts = monthKeys.map((monthKey) => {
-    const [year, month] = monthKey.split("-");
-    return `${year}년 ${Number(month)}월 ${expenses.filter((expense) => expense.date.startsWith(monthKey)).length}건`;
+    const month = monthKey.slice(5);
+    return `${Number(month)}월 ${expenses.filter((expense) => expense.date.startsWith(monthKey)).length}건`;
   });
-  alert(`${expenses.length}건을 저장했어요.\n${counts.join("\n")}`);
+  showToast(`${expenses.length}건을 저장했어요. (${counts.join(", ")})`);
 });
 
 // ---------- 지출 분류 설정 ----------
@@ -725,14 +881,14 @@ function keepOneEmoji(input) {
   if (input.value !== icon) input.value = icon;
 }
 
-$("category-settings").addEventListener("input", (event) => {
+$("category-sheet").addEventListener("input", (event) => {
   // 한글처럼 글자를 조합하는 중에는 건드리지 않습니다.
   if (event.target.matches(".icon-input") && !event.isComposing) keepOneEmoji(event.target);
 });
-$("category-settings").addEventListener("compositionend", (event) => {
+$("category-sheet").addEventListener("compositionend", (event) => {
   if (event.target.matches(".icon-input")) keepOneEmoji(event.target);
 });
-$("category-settings").addEventListener("focusin", (event) => {
+$("category-sheet").addEventListener("focusin", (event) => {
   if (event.target.matches(".icon-input")) event.target.select();
 });
 
@@ -750,7 +906,6 @@ function saveCategory(oldName, iconText, nameText) {
   if (newName === "") return alert("분류 이름을 입력해 주세요.");
   if (newName !== oldName && data.categories.some((category) => category.name === newName)) return alert("이미 있는 분류입니다.");
 
-  const selected = $("expense-category").value;
   const saved = changeData((copy) => {
     if (oldName === null) {
       copy.categories.push({ name: newName, icon });
@@ -764,9 +919,7 @@ function saveCategory(oldName, iconText, nameText) {
       if (expense.category === oldName) expense.category = newName;
     });
   });
-  if (!saved) return;
-  if (selected === oldName) renderCategorySelect(newName);
-  resetCategoryForm();
+  if (saved) resetCategoryForm();
 }
 
 $("category-form").addEventListener("submit", (event) => {
@@ -800,18 +953,21 @@ $("category-list").addEventListener("click", (event) => {
 
 // ---------- 고정비 ----------
 
-function resetFixedForm() {
-  editingFixedId = null;
-  $("fixed-form").reset();
-  renderFixedCategorySelect(data.fixedCategories[0]);
-  $("fixed-form-title").textContent = "고정비 추가";
-  $("fixed-actual-label").hidden = true;
-  $("fixed-cancel").hidden = true;
+// item이 null이면 새 고정비를 추가합니다.
+function openFixedSheet(item) {
+  editingFixedId = item ? item.id : null;
+  $("fixed-sheet-title").textContent = item ? "고정비 수정" : "고정비 추가";
+  $("fixed-amount").value = item ? formatNumber(item.amount) : "";
+  $("fixed-category").innerHTML = categoryChoices(data.fixedCategories, item ? item.category : data.fixedCategories[0]);
+  $("fixed-actual").value = item ? formatNumber(item.actual) : "";
+  $("fixed-actual-label").hidden = !item || !item.paid;
+  $("fixed-delete").hidden = !item;
+  $("fixed-sheet").showModal();
 }
 
 $("fixed-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const category = $("fixed-category").value;
+  const category = $("fixed-form").elements.category.value;
   const amount = parseAmount($("fixed-amount").value);
 
   const saved = changeMonth((month) => {
@@ -824,10 +980,20 @@ $("fixed-form").addEventListener("submit", (event) => {
       month.fixed.push({ id: makeId(), category, amount, paid: false, actual: 0 });
     }
   });
-  if (saved) resetFixedForm();
+  if (!saved) return;
+  $("fixed-sheet").close();
+  showToast(editingFixedId === null ? "고정비를 추가했어요." : "수정했어요.");
 });
 
-$("fixed-cancel").addEventListener("click", resetFixedForm);
+$("fixed-delete").addEventListener("click", () => {
+  if (!confirm("이 고정비를 이 달에서 삭제할까요?")) return;
+  const deleted = changeMonth((month) => {
+    month.fixed = month.fixed.filter((fixed) => fixed.id !== editingFixedId);
+  });
+  if (!deleted) return;
+  $("fixed-sheet").close();
+  showToast("삭제했어요.");
+});
 
 $("fixed-copy").addEventListener("click", () => {
   const previous = getMonth(data, moveMonth(currentMonth, -1)).fixed;
@@ -839,13 +1005,12 @@ $("fixed-copy").addEventListener("click", () => {
   const saved = changeMonth((month) => {
     month.fixed = copyFixed(previous);
   });
-  if (saved) resetFixedForm();
+  if (saved) showToast(`이전 달 고정비 ${previous.length}건을 불러왔어요.`);
 });
 
 $("fixed-list").addEventListener("change", (event) => {
   const checked = event.target.checked;
   const itemId = event.target.dataset.id;
-  if (editingFixedId === itemId) resetFixedForm();
   const saved = changeMonth((month) => {
     const item = month.fixed.find((fixed) => fixed.id === itemId);
     item.paid = checked;
@@ -855,25 +1020,8 @@ $("fixed-list").addEventListener("change", (event) => {
 });
 
 $("fixed-list").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  const item = getMonth(data, currentMonth).fixed.find((fixed) => fixed.id === button.dataset.id);
-
-  if (button.dataset.action === "edit") {
-    editingFixedId = item.id;
-    renderFixedCategorySelect(item.category);
-    $("fixed-amount").value = formatNumber(item.amount);
-    $("fixed-actual").value = formatNumber(item.actual);
-    $("fixed-actual-label").hidden = !item.paid;
-    $("fixed-form-title").textContent = "고정비 수정";
-    $("fixed-cancel").hidden = false;
-    window.scrollTo(0, 0);
-  } else if (confirm(`${item.category} ${formatWon(item.amount)} 항목을 이 달에서 삭제할까요?`)) {
-    const deleted = changeMonth((month) => {
-      month.fixed = month.fixed.filter((fixed) => fixed.id !== item.id);
-    });
-    if (deleted && editingFixedId === item.id) resetFixedForm();
-  }
+  const button = event.target.closest(".item");
+  if (button) openFixedSheet(getMonth(data, currentMonth).fixed.find((fixed) => fixed.id === button.dataset.id));
 });
 
 // ---------- 고정비 분류 설정 ----------
@@ -890,7 +1038,6 @@ function saveFixedCategory(oldName, nameText) {
   if (newName === "") return alert("분류 이름을 입력해 주세요.");
   if (newName !== oldName && data.fixedCategories.includes(newName)) return alert("이미 있는 분류입니다.");
 
-  const selected = $("fixed-category").value;
   const saved = changeData((copy) => {
     if (oldName === null) {
       copy.fixedCategories.push(newName);
@@ -904,9 +1051,7 @@ function saveFixedCategory(oldName, nameText) {
       });
     });
   });
-  if (!saved) return;
-  if (selected === oldName) renderFixedCategorySelect(newName);
-  resetFixedCategoryForm();
+  if (saved) resetFixedCategoryForm();
 }
 
 $("fixed-category-form").addEventListener("submit", (event) => {
@@ -968,7 +1113,7 @@ $("import-file").addEventListener("change", async (event) => {
   if (!confirm("지금 있는 기록을 모두 지우고 파일 내용으로 바꿀까요?")) return;
   if (saveData(imported)) {
     goToMonth(currentMonth);
-    alert("가져왔습니다.");
+    showToast("가져왔어요.");
   }
 });
 

@@ -17,8 +17,8 @@
     <!-- 홈 -->
     <section id="screen-home" class="screen">
       <div id="home-summary"></div>
-      <h2>최근 지출</h2>
-      <ul id="recent-list" class="list"></ul>
+      <h2>분류별 지출</h2>
+      <ul id="category-stats" class="card"></ul>
       <h2>백업</h2>
       <div class="card">
         <p class="hint">기록은 이 브라우저에만 저장돼요. 가끔 파일로 내보내 두세요.</p>
@@ -45,43 +45,15 @@
       <div class="card" id="plan-summary"></div>
     </section>
 
-    <!-- 지출 입력 -->
+    <!-- 지출: 입력은 + 버튼을 눌렀을 때 아래에서 올라오는 창에서 합니다 -->
     <section id="screen-expense" class="screen" hidden>
-      <div id="expense-new">
-        <h2>지출 입력</h2>
-        <div class="tabs">
-          <button type="button" id="tab-typed" aria-pressed="true">직접 입력</button>
-          <button type="button" id="tab-card" aria-pressed="false">카드 내역 불러오기</button>
+      <div id="expense-top">
+        <div id="expense-total" class="summary"></div>
+        <div class="chips">
+          <button type="button" data-open="card-sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>카드 내역</button>
+          <button type="button" id="expense-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="M14 6.5l3.5 3.5"/></svg>모두 수정</button>
+          <button type="button" data-open="category-sheet">분류 설정</button>
         </div>
-        <form class="card" id="expense-form">
-          <label class="big-field">금액 <input class="amount" id="expense-amount" inputmode="numeric" placeholder="0원" autocomplete="off" required></label>
-          <label>날짜 <input type="date" id="expense-date" min="1900-01-01" max="9999-12-31" required></label>
-          <label>분류 <select id="expense-category"></select></label>
-          <label>메모 <input id="expense-memo" maxlength="50" placeholder="선택" autocomplete="off"></label>
-          <div class="buttons">
-            <button type="submit" class="primary">저장</button>
-          </div>
-        </form>
-        <div class="card" id="card-upload" hidden>
-          <label>카드사 <select id="card-company"></select></label>
-          <button type="button" id="card-file-button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
-            <span id="card-file-text">카드 내역 불러오기</span>
-            <small>엑셀 파일로 한꺼번에 기록해요 (.xls, .xlsx)</small>
-          </button>
-          <p class="hint">내역을 먼저 확인한 뒤 저장해요.</p>
-          <input type="file" id="card-file" accept=".xls,.xlsx" hidden>
-        </div>
-        <details class="card" id="category-settings">
-          <summary>분류 설정</summary>
-          <form id="category-form" class="category-line">
-            <input class="icon-input" id="category-icon" aria-label="아이콘" placeholder="💳" autocomplete="off">
-            <input class="name-input" id="category-name" aria-label="분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
-            <button type="submit" class="primary" id="category-submit">추가</button>
-          </form>
-          <p class="hint">왼쪽 칸에는 키보드의 이모지(😀)를 입력하세요. PC에서는 Win + . 을 누르면 이모지 창이 열려요.</p>
-          <ul id="category-list" class="list"></ul>
-        </details>
       </div>
       <div id="card-preview" hidden>
         <h2>엑셀 내용 확인</h2>
@@ -99,12 +71,8 @@
         </div>
       </div>
       <div id="expense-saved">
-        <div class="list-title">
-          <h2>지출 목록</h2>
-          <button type="button" id="expense-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="M14 6.5l3.5 3.5"/></svg>수정</button>
-        </div>
-        <p id="expense-total" class="hint"></p>
-        <ul id="expense-list" class="list"></ul>
+        <h2 id="expense-edit-title" hidden>지출 모두 수정</h2>
+        <div id="expense-list"></div>
         <div id="expense-edit-bar" class="buttons save-bar" hidden>
           <button type="button" id="expense-edit-cancel">취소</button>
           <button type="button" class="primary" id="expense-save">저장</button>
@@ -114,31 +82,12 @@
 
     <!-- 고정비 -->
     <section id="screen-fixed" class="screen" hidden>
-      <h2 id="fixed-form-title">고정비 추가</h2>
-      <form class="card" id="fixed-form">
-        <label>분류 <select id="fixed-category"></select></label>
-        <label>계획 금액 <input class="amount" id="fixed-amount" inputmode="numeric" placeholder="0" autocomplete="off" required></label>
-        <label id="fixed-actual-label" hidden>실제 납부액 <input class="amount" id="fixed-actual" inputmode="numeric" placeholder="0" autocomplete="off"></label>
-        <div class="buttons">
-          <button type="button" id="fixed-cancel" hidden>취소</button>
-          <button type="submit" class="primary">저장</button>
-        </div>
-      </form>
-      <details class="card">
-        <summary>분류 설정</summary>
-        <form id="fixed-category-form" class="category-line">
-          <input class="name-input" id="fixed-category-name" aria-label="고정비 분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
-          <button type="submit" class="primary" id="fixed-category-submit">추가</button>
-        </form>
-        <ul id="fixed-category-list" class="list"></ul>
-      </details>
-      <div class="list-title">
-        <h2>고정비 목록</h2>
+      <div id="fixed-summary" class="summary"></div>
+      <div class="chips">
         <button type="button" id="fixed-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.5 10a8 8 0 1 1-.5 4"/></svg>이전 달 불러오기</button>
+        <button type="button" data-open="fixed-category-sheet">분류 설정</button>
       </div>
-      <p class="hint">냈으면 체크하세요. 낸 금액이 계획과 다르면 체크한 뒤 수정을 누르세요.</p>
-      <ul id="fixed-list" class="list"></ul>
-      <div class="card" id="fixed-summary"></div>
+      <div id="fixed-list"></div>
     </section>
 
     <!-- 월말 결산 -->
@@ -147,6 +96,75 @@
       <div id="report"></div>
     </section>
   </main>
+
+  <button type="button" id="add-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <p id="toast" role="status"></p>
+
+  <!-- 아래에서 올라오는 창 -->
+  <dialog class="sheet" id="expense-sheet" aria-labelledby="expense-sheet-title">
+    <form id="expense-form">
+      <div class="sheet-title"><h2 id="expense-sheet-title">지출 입력</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <label class="big-field">금액 <input class="amount" id="expense-amount" inputmode="numeric" placeholder="0원" autocomplete="off" required autofocus></label>
+      <div id="expense-category" class="category-choices" role="radiogroup" aria-label="분류"></div>
+      <label class="line date-line">날짜 <span id="expense-date-text" aria-hidden="true"></span><input type="date" id="expense-date" min="1900-01-01" max="9999-12-31" required></label>
+      <label class="line">메모 <input id="expense-memo" maxlength="50" placeholder="선택" autocomplete="off"></label>
+      <div class="buttons">
+        <button type="button" class="delete" id="expense-delete">삭제</button>
+        <button type="submit" class="primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="sheet" id="fixed-sheet" aria-labelledby="fixed-sheet-title">
+    <form id="fixed-form">
+      <div class="sheet-title"><h2 id="fixed-sheet-title">고정비 추가</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <label class="big-field">계획 금액 <input class="amount" id="fixed-amount" inputmode="numeric" placeholder="0원" autocomplete="off" required autofocus></label>
+      <div id="fixed-category" class="category-choices text-only" role="radiogroup" aria-label="분류"></div>
+      <label class="line" id="fixed-actual-label">실제 납부액 <input class="amount" id="fixed-actual" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+      <div class="buttons">
+        <button type="button" class="delete" id="fixed-delete">삭제</button>
+        <button type="submit" class="primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="sheet" id="card-sheet" aria-labelledby="card-sheet-title">
+    <div>
+      <div class="sheet-title"><h2 id="card-sheet-title">카드 내역 불러오기</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <label>카드사 <select id="card-company"></select></label>
+      <button type="button" id="card-file-button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+        <span id="card-file-text">엑셀 파일 선택</span>
+        <small>카드사에서 받은 이용내역 (.xls, .xlsx)</small>
+      </button>
+      <p class="hint">내역을 먼저 확인한 뒤 저장해요.</p>
+      <input type="file" id="card-file" accept=".xls,.xlsx" hidden>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="category-sheet" aria-labelledby="category-sheet-title">
+    <div>
+      <div class="sheet-title"><h2 id="category-sheet-title">지출 분류 설정</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <form id="category-form" class="category-line">
+        <input class="icon-input" id="category-icon" aria-label="아이콘" placeholder="💳" autocomplete="off">
+        <input class="name-input" id="category-name" aria-label="분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
+        <button type="submit" class="primary" id="category-submit">추가</button>
+      </form>
+      <p class="hint">왼쪽 칸에는 키보드의 이모지(😀)를 입력하세요. PC에서는 Win + . 을 누르면 이모지 창이 열려요.</p>
+      <ul id="category-list" class="list"></ul>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="fixed-category-sheet" aria-labelledby="fixed-category-sheet-title">
+    <div>
+      <div class="sheet-title"><h2 id="fixed-category-sheet-title">고정비 분류 설정</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <form id="fixed-category-form" class="category-line">
+        <input class="name-input" id="fixed-category-name" aria-label="고정비 분류 이름" maxlength="10" placeholder="새 분류" autocomplete="off" required>
+        <button type="submit" class="primary" id="fixed-category-submit">추가</button>
+      </form>
+      <ul id="fixed-category-list" class="list"></ul>
+    </div>
+  </dialog>
 
   <nav>
     <button type="button" data-screen="home">

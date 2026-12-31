@@ -17,7 +17,7 @@ body {
   max-width: 480px;
   min-height: 100vh;
   margin: 0 auto;
-  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  padding-bottom: calc(166px + env(safe-area-inset-bottom)) /* 하단 메뉴와 + 버튼에 가리지 않게 */;
   background: var(--background);
   color: var(--text);
   font-family: Pretendard, -apple-system, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -53,10 +53,10 @@ header button {
 main { padding: 0 14px; }
 h1 { min-width: 120px; margin: 0; font-size: 17px; font-weight: 700; text-align: center; }
 h2 { margin: 32px 8px 12px; font-size: 20px; font-weight: 700; }
-.screen > h2:first-child, #expense-new > h2 { margin-top: 12px; font-size: 24px; }
+.screen > h2:first-child, #expense-edit-title { margin-top: 12px; font-size: 24px; }
 p { margin: 0; }
 .hint { margin-bottom: 10px; color: var(--gray); font-size: 14px; }
-.screen > .hint, #expense-saved > .hint { padding: 0 8px; }
+.screen > .hint { padding: 0 8px; }
 
 .card { margin: 12px 0; padding: 22px; background: white; border-radius: 22px; }
 .card > .hint:last-child { margin-bottom: 0; }
@@ -109,7 +109,7 @@ label input:focus, label select:focus { outline: 2px solid var(--blue); outline-
 .amount { font-weight: 700; text-align: right; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-/* 지출 화면 맨 위의 큰 금액 칸 */
+/* 입력 창의 큰 금액 칸 */
 label.big-field { flex-direction: column; align-items: stretch; gap: 0; margin-bottom: 18px; }
 .big-field input {
   max-width: none;
@@ -176,12 +176,146 @@ progress.over::-moz-progress-bar { background: var(--red); }
 .item-buttons { display: flex; justify-content: flex-end; gap: 6px; width: 100%; }
 .item-buttons button { min-height: 40px; padding: 4px 14px; border-radius: 10px; font-size: 13px; }
 
+/* 목록의 한 줄 전체가 버튼입니다 */
+.list .item { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; min-height: 44px; padding: 0; background: transparent; color: var(--text); text-align: left; }
+.list li:has(> .item) { flex-wrap: nowrap; }
+.item b { font-weight: 700; white-space: nowrap; }
+.item.arrow::after { content: "›"; margin: -3px 0 0 -6px; color: #a5adb7; font-size: 20px; line-height: 1; }
+.group-title { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 8px 8px; color: var(--gray); font-size: 14px; font-weight: 600; }
+.group-title h3 { margin: 0; font-size: inherit; font-weight: inherit; }
+.list.first { margin-top: 20px; }
+.list .empty { text-align: center; }
+
+/* 지출, 고정비 화면 맨 위의 합계 */
+.summary { padding: 8px 8px 0; color: var(--text-soft); font-size: 15px; }
+.summary .big { color: var(--text); font-size: clamp(28px, 9.4vw, 36px); }
+.summary progress { background: #dfe3e8; }
+.summary b:not(.minus) { color: var(--blue); }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; padding: 0 4px; }
+.chips button { display: flex; align-items: center; gap: 5px; min-height: 42px; padding: 4px 13px; border-radius: 21px; background: white; font-size: 14px; }
+.chips svg { width: 16px; height: 16px; color: var(--blue); }
+.chips svg, #add-button svg, #card-file-button svg { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 홈의 작은 카드 두 개 */
+.two-cards { display: flex; gap: 12px; }
+.two-cards button { flex: 1; min-width: 0; padding: 18px 20px; border-radius: 22px; background: white; font-size: 15px; font-weight: 500; text-align: left; }
+.two-cards b { display: block; color: var(--text); font-size: clamp(16px, 5vw, 20px); overflow-wrap: anywhere; }
+
+/* 홈의 분류별 지출 막대 */
+#category-stats { display: grid; gap: 20px; list-style: none; }
+#category-stats li:not(.empty) { display: flex; align-items: center; gap: 14px; }
+#category-stats .empty { padding: 8px 0; color: var(--gray); font-size: 15px; text-align: center; }
+#category-stats .icon { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--field); font-size: 20px; }
+#category-stats div { flex: 1; min-width: 0; }
+#category-stats p { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#category-stats p > span:first-child { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+#category-stats b { white-space: nowrap; }
+#category-stats small { color: var(--gray); font-size: 13px; font-weight: 400; }
+#category-stats .bar { flex: 1; height: 8px; overflow: hidden; border-radius: 4px; background: var(--field); }
+#category-stats .bar i { display: block; min-width: 3px; height: 100%; border-radius: 0 4px 4px 0; background: var(--blue); }
+#category-stats .bar + small { flex: 0 0 50px; text-align: right; white-space: nowrap; }
+
+/* 오른쪽 아래 + 버튼 */
+#add-button {
+  position: fixed;
+  right: max(18px, calc(50% - 222px));
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 6px 18px rgb(27 111 232 / 40%);
+  color: white;
+}
+#add-button svg { width: 28px; height: 28px; }
+
+/* 잠깐 나왔다 사라지는 안내 */
+#toast {
+  position: fixed;
+  bottom: calc(156px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: min(440px, calc(100% - 32px));
+  padding: 12px 18px;
+  transform: translate(-50%, 12px);
+  border-radius: 14px;
+  background: rgb(25 31 40 / 92%);
+  color: white;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+#toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+/* 아래에서 올라오는 창 */
+html:has(.sheet[open]) { overflow: hidden; }
+.sheet {
+  inset: auto 0 var(--keyboard, 0px);
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100dvh - var(--keyboard, 0px) - 24px);
+  margin: 0 auto;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: white;
+  color: var(--text);
+}
+.sheet::backdrop { background: rgb(0 0 0 / 50%); }
+.sheet[open] { animation: sheet-up 0.22s ease-out; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+.sheet > * { padding: 10px 22px calc(22px + env(safe-area-inset-bottom)); }
+.sheet > ::before { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 6px; border-radius: 4px; background: #d1d6db; }
+.sheet-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet-title h2 { margin: 0; }
+.sheet-title button { width: 44px; min-height: 44px; margin-right: -12px; padding: 0; background: transparent; color: var(--gray); font-size: 18px; }
+.sheet .list { padding: 0; }
+.sheet .delete { color: var(--red); }
+
+/* 입력 창에서 분류 고르기 */
+.category-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.category-choices label { position: relative; display: block; margin: 0; }
+.category-choices input { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.category-choices span {
+  display: grid;
+  align-content: center;
+  height: 100%;
+  min-height: 44px;
+  padding: 9px 3px;
+  border-radius: 16px;
+  background: var(--field);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.category-choices i { font-size: 24px; font-style: normal; }
+.category-choices input:checked + span { background: var(--blue-light); box-shadow: inset 0 0 0 2px var(--blue); color: #1558bd; }
+.category-choices input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.category-choices.text-only { display: flex; flex-wrap: wrap; }
+.category-choices.text-only span { padding: 9px 16px; border-radius: 22px; font-size: 15px; }
+
+/* 입력 창의 날짜, 메모 줄 */
+label.line { position: relative; min-height: 54px; margin: 0; border-bottom: 1px solid var(--field); font-size: 16px; }
+.line input { max-width: none; padding: 8px 0; border-radius: 0; background: transparent; font-weight: 600; text-align: right; }
+.line input:focus { outline: 0; }
+.line:focus-within { border-color: var(--blue); }
+.date-line span { margin-left: auto; color: var(--text); font-weight: 600; }
+.date-line span::after { content: " ›"; color: #a5adb7; }
+/* 날짜 칸은 투명하게 줄 전체를 덮고, 보이는 글자는 따로 표시합니다 */
+.date-line input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
 /* 지출 목록 한꺼번에 수정 */
-.list-title { display: flex; align-items: center; justify-content: space-between; margin: 32px 0 12px; }
-.list-title h2 { margin: 0 8px; }
-.list-title button { display: flex; align-items: center; gap: 5px; min-height: 40px; margin: -4px 0; padding: 4px 14px 4px 12px; border-radius: 20px; background: white; box-shadow: 0 1px 4px rgb(25 31 40 / 8%); color: var(--blue); font-size: 14px; }
-.list-title svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-#expense-new[hidden] ~ #expense-saved .list-title { margin-top: 12px; }
 .list .edit-row { gap: 6px; padding: 14px 0; }
 .list .edit-row + .edit-row { border-top: 1px solid var(--field); }
 .edit-row input, .edit-row select {
@@ -213,11 +347,6 @@ progress.over::-moz-progress-bar { background: var(--red); }
   background: var(--background);
 }
 
-/* 입력 방법 고르기: 직접 입력 / 카드 내역 불러오기 */
-.tabs { display: flex; gap: 4px; padding: 4px; background: #e5e8eb; border-radius: 16px; }
-.tabs button { flex: 1; min-height: 44px; padding: 4px 8px; border-radius: 12px; background: transparent; font-size: 15px; }
-.tabs button[aria-pressed="true"] { background: white; color: var(--text); font-weight: 700; box-shadow: 0 1px 4px rgb(25 31 40 / 10%); }
-
 /* 카드 내역 엑셀 올리기 */
 #card-file-button {
   display: flex;
@@ -233,20 +362,20 @@ progress.over::-moz-progress-bar { background: var(--red); }
   font-size: 17px;
   font-weight: 700;
 }
-#card-file-button svg { width: 32px; height: 32px; margin-bottom: 8px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#card-file-button svg { width: 32px; height: 32px; margin-bottom: 8px; }
 #card-file-button small { color: var(--gray); font-size: 13px; font-weight: 500; }
-#card-upload .hint { text-align: center; }
+#card-sheet .hint { text-align: center; }
 #card-preview > h2 { margin-top: 12px; font-size: 24px; }
 #card-preview > .hint { padding: 0 8px; }
 #card-preview .hint.minus { color: var(--red); }
 #card-canceled-list { margin-top: 16px; padding: 0; }
 
-/* 분류 설정 (누르면 펼쳐집니다) */
+/* 취소 내역 (누르면 펼쳐집니다)와 분류 설정 */
 summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: -11px 0; font-weight: 600; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "›"; color: var(--gray); font-size: 24px; line-height: 1; transition: transform 0.15s; }
 details[open] summary::after { transform: rotate(90deg); }
-#category-form, #fixed-category-form { margin: 24px 0 10px; }
+#category-form, #fixed-category-form { margin: 0 0 10px; }
 .category-line { display: flex; gap: 6px; width: 100%; }
 .category-line input {
   min-width: 0;
