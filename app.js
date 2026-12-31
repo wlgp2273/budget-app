@@ -7,6 +7,7 @@ let data = loadData();
 let currentMonth = toDateText(new Date()).slice(0, 7);
 let currentScreen = "home";
 let isEditingList = false;   // 지출 목록을 한꺼번에 수정하는 중인지
+let cardItems = null;        // 저장하기 전에 확인하는 중인 엑셀 내역
 let editingFixedId = null;   // 수정 중인 고정비
 let editingCategory = null;  // 수정 중인 지출 분류
 let editingFixedCategory = null; // 수정 중인 고정비 분류
@@ -161,7 +162,9 @@ function renderExpenses(result) {
   $("expense-total").innerHTML = `합계 ${formatWon(result.spent)} · 생활비 남은 금액 ${money(result.livingLeft)}`;
   // 목록을 수정하는 동안에는 새 지출 입력과 분류 설정을 숨깁니다.
   const expenses = sortedExpenses();
-  $("expense-new").hidden = isEditingList;
+  $("expense-new").hidden = isEditingList || cardItems !== null;
+  $("expense-saved").hidden = cardItems !== null;
+  $("card-preview").hidden = cardItems === null;
   $("expense-edit").hidden = isEditingList || expenses.length === 0;
   $("expense-edit-bar").hidden = !isEditingList;
   $("expense-list").innerHTML = isEditingList
@@ -212,12 +215,17 @@ function renderCategorySelect(selected) {
 
 function expenseEditRow(expense) {
   return `<li class="edit-row" data-id="${escapeHtml(expense.id)}">
-    <select name="category" aria-label="분류">${categoryOptions(expenseCategoryNames(), expense.category)}</select>
-    <input name="amount" class="amount" aria-label="금액" inputmode="numeric" autocomplete="off" value="${formatNumber(expense.amount)}">
-    <input name="date" type="date" aria-label="날짜" min="1900-01-01" max="9999-12-31" value="${expense.date}">
-    <input name="memo" aria-label="메모" maxlength="50" placeholder="메모" autocomplete="off" value="${escapeHtml(expense.memo)}">
+    ${expenseFields(expense)}
     <button type="button" data-action="toggle-delete">삭제</button>
   </li>`;
+}
+
+// 지출 한 건을 고치는 입력칸. 지출 목록 수정과 엑셀 내용 확인에서 함께 씁니다.
+function expenseFields(expense) {
+  return `<select name="category" aria-label="분류">${categoryOptions(expenseCategoryNames(), expense.category)}</select>
+    <input name="amount" class="amount" aria-label="금액" inputmode="numeric" autocomplete="off" value="${formatNumber(expense.amount)}">
+    <input name="date" type="date" aria-label="날짜" min="1900-01-01" max="9999-12-31" value="${expense.date}">
+    <input name="memo" aria-label="메모" maxlength="50" placeholder="메모" autocomplete="off" value="${escapeHtml(expense.memo)}">`;
 }
 
 function renderFixed(result) {
@@ -312,6 +320,7 @@ document.querySelector("nav").addEventListener("click", (event) => {
 function goToMonth(monthKey) {
   currentMonth = monthKey;
   isEditingList = false;
+  cardItems = null;
   resetExpenseForm();
   resetFixedForm();
   resetCategoryForm();
@@ -393,6 +402,40 @@ $("expense-form").addEventListener("submit", (event) => {
 
 // ---------- 지출 목록 한꺼번에 수정 ----------
 
+// 한 줄의 입력칸을 읽습니다.
+function readExpenseFields(rowElement) {
+  const value = (name) => rowElement.querySelector(`[name=${name}]`).value;
+  return {
+    date: value("date"),
+    amount: parseAmount(value("amount")),
+    category: value("category"),
+    memo: value("memo").trim(),
+  };
+}
+
+function findInvalidFields(rowElement, expense) {
+  const fields = [];
+  if (expense.amount === 0) fields.push(rowElement.querySelector("[name=amount]"));
+  if (!isDateText(expense.date)) fields.push(rowElement.querySelector("[name=date]"));
+  return fields;
+}
+
+function showInvalidFields(fields) {
+  fields.forEach((field) => field.classList.add("invalid"));
+  const isAmountMissing = fields.some((field) => field.name === "amount");
+  alert(isAmountMissing ? "[지출 금액]을 입력해 주세요." : "날짜를 확인해 주세요.");
+  fields[0].scrollIntoView({ block: "center" });
+}
+
+// 줄을 흐리게 하고 입력을 막거나, 다시 되돌립니다.
+function setRowDeleted(rowElement, isDeleted) {
+  rowElement.classList.toggle("deleted", isDeleted);
+  rowElement.querySelectorAll("input, select").forEach((field) => {
+    field.disabled = isDeleted;
+    field.classList.remove("invalid");
+  });
+}
+
 // 화면의 입력칸을 읽어 고친 지출, 삭제할 지출, 잘못된 칸을 나눕니다.
 function readExpenseList() {
   const result = { edited: [], deletedIds: [], invalidFields: [] };
@@ -402,26 +445,18 @@ function readExpenseList() {
       result.deletedIds.push(original.id);
       return;
     }
-    const field = (name) => rowElement.querySelector(`[name=${name}]`);
-    const value = (name) => field(name).value;
-    const expense = {
-      id: original.id,
-      date: value("date"),
-      amount: parseAmount(value("amount")),
-      category: value("category"),
-      memo: value("memo").trim(),
-    };
+    const expense = { ...original, ...readExpenseFields(rowElement) };
     const isChanged = expense.date !== original.date || expense.amount !== original.amount ||
       expense.category !== original.category || expense.memo !== original.memo.trim();
     if (!isChanged) return;
     result.edited.push(expense);
-    if (expense.amount === 0) result.invalidFields.push(field("amount"));
-    if (!isDateText(expense.date)) result.invalidFields.push(field("date"));
+    result.invalidFields.push(...findInvalidFields(rowElement, expense));
   });
   return result;
 }
 
 function hasUnsavedList() {
+  if (cardItems !== null) return true;
   if (!isEditingList) return false;
   const { edited, deletedIds } = readExpenseList();
   return edited.length + deletedIds.length > 0;
@@ -431,6 +466,7 @@ function hasUnsavedList() {
 function leaveExpenseList() {
   if (hasUnsavedList() && !confirm("저장하지 않은 내용이 있어요. 저장하지 않고 나갈까요?")) return false;
   isEditingList = false;
+  cardItems = null;
   return true;
 }
 
@@ -448,29 +484,20 @@ $("expense-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-action=toggle-delete]");
   if (!button) return;
   const rowElement = button.closest(".edit-row");
-  const isDeleted = rowElement.classList.toggle("deleted");
-  rowElement.querySelectorAll("input, select").forEach((field) => {
-    field.disabled = isDeleted;
-    field.classList.remove("invalid");
-  });
+  const isDeleted = !rowElement.classList.contains("deleted");
+  setRowDeleted(rowElement, isDeleted);
   button.textContent = isDeleted ? "되돌리기" : "삭제";
 });
 
 // 잘못된 칸을 고치기 시작하면 빨간 표시를 지웁니다.
-$("expense-list").addEventListener("input", (event) => {
+$("screen-expense").addEventListener("input", (event) => {
   event.target.classList.remove("invalid");
 });
 
 $("expense-save").addEventListener("click", () => {
   const { edited, deletedIds, invalidFields } = readExpenseList();
 
-  if (invalidFields.length > 0) {
-    invalidFields.forEach((field) => field.classList.add("invalid"));
-    const isAmountMissing = invalidFields.some((field) => field.name === "amount");
-    alert(isAmountMissing ? "[지출 금액]을 입력해 주세요." : "날짜를 확인해 주세요.");
-    invalidFields[0].scrollIntoView({ block: "center" });
-    return;
-  }
+  if (invalidFields.length > 0) return showInvalidFields(invalidFields);
   if (deletedIds.length > 0) {
     const editedText = edited.length > 0 ? `${edited.length}건을 수정하고 ` : "";
     if (!confirm(`${editedText}${deletedIds.length}건을 삭제할까요?`)) return;
@@ -496,6 +523,189 @@ $("expense-save").addEventListener("click", () => {
 // 저장하지 않고 창을 닫으려 하면 브라우저가 한 번 물어봅니다.
 window.addEventListener("beforeunload", (event) => {
   if (hasUnsavedList()) event.preventDefault();
+});
+
+// ---------- 카드 내역 엑셀 업로드 ----------
+
+const CARD_KEY = STORAGE_KEY + "-card"; // 마지막에 고른 카드사
+
+$("card-company").innerHTML = Object.entries(CARD_COMPANIES).map(([id, company]) =>
+  `<option value="${id}" ${id === localStorage.getItem(CARD_KEY) ? "selected" : ""}>${company.name}</option>`).join("");
+
+// 엑셀을 읽는 라이브러리는 용량이 커서 처음 필요할 때만 불러옵니다.
+function loadExcelLibrary() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "lib/xlsx.full.min.js";
+    script.onload = resolve;
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("library"));
+    };
+    document.head.append(script);
+  });
+}
+
+// 확장자만 .xls이고 속은 웹페이지(HTML)인 파일의 글자를 읽습니다. 진짜 엑셀이면 null
+function readHtmlText(bytes) {
+  const start = new TextDecoder("latin1").decode(bytes.slice(0, 1000)).replace(/^ï»¿/, "").trimStart();
+  if (!start.startsWith("<")) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    return new TextDecoder("euc-kr").decode(bytes); // 예전 한글 방식으로 저장한 파일
+  }
+}
+
+// 파일의 모든 시트를 [줄][칸] 모양으로 읽습니다.
+async function readExcelSheets(file) {
+  await loadExcelLibrary();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const html = readHtmlText(bytes);
+  // raw: "3/3" 같은 글자를 날짜로 바꾸지 않고 그대로 읽습니다.
+  const book = html === null ? XLSX.read(bytes, { type: "array" }) : XLSX.read(html, { type: "string", raw: true });
+  return Object.values(book.Sheets).map((sheet) => XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }));
+}
+
+// 직접 입력과 카드 내역 불러오기 중 하나만 보여 줍니다.
+function showInputTab(isCard) {
+  $("tab-typed").setAttribute("aria-pressed", String(!isCard));
+  $("tab-card").setAttribute("aria-pressed", String(isCard));
+  $("expense-form").hidden = isCard;
+  $("card-upload").hidden = !isCard;
+}
+
+$("tab-typed").addEventListener("click", () => showInputTab(false));
+$("tab-card").addEventListener("click", () => showInputTab(true));
+
+$("card-file-button").addEventListener("click", () => $("card-file").click());
+
+$("card-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const companyId = $("card-company").value;
+  const button = $("card-file-button");
+  button.disabled = true;
+  $("card-file-text").textContent = "읽는 중…";
+
+  let results = [];
+  let errorText = "";
+  try {
+    const sheets = await readExcelSheets(file);
+    results = sheets.map((rows) => readCardRows(rows, companyId)).filter((result) => result !== null);
+    if (results.length === 0) errorText = "선택한 카드사의 양식과 다릅니다.";
+  } catch (error) {
+    console.error(error);
+    if (error.message === "library") errorText = "엑셀을 읽는 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.";
+    else if (/password|encrypt/i.test(error.message)) errorText = "비밀번호가 걸린 파일입니다. 엑셀에서 비밀번호를 풀고 다시 올려 주세요.";
+    else errorText = "엑셀 파일을 읽지 못했습니다.";
+  }
+  event.target.value = ""; // 같은 파일을 다시 고를 수 있게 비웁니다.
+  button.disabled = false;
+  $("card-file-text").textContent = "엑셀 파일 선택";
+  if (errorText) return alert(errorText);
+
+  const items = results.flatMap((result) => result.items);
+  const canceled = results.flatMap((result) => result.canceled);
+  const unreadable = sum(results.map((result) => result.unreadable));
+  if (items.length + canceled.length + unreadable === 0) return alert("파일에 이용내역이 없습니다.");
+
+  try {
+    localStorage.setItem(CARD_KEY, companyId);
+  } catch (error) {
+    console.error(error); // 카드사를 기억하지 못해도 업로드는 계속합니다.
+  }
+  isEditingList = false;
+  currentScreen = "expense";
+  cardItems = prepareCardItems(items, data);
+  renderCardPreview(canceled, unreadable);
+  render();
+  window.scrollTo(0, 0);
+});
+
+function renderCardPreview(canceled, unreadable) {
+  $("card-list").innerHTML = cardItems.map((item, index) => `<li class="edit-row" data-index="${index}">
+    <span class="name">${escapeHtml(item.card.merchant)}<small>${escapeHtml(item.notes.join(" · "))}</small></span>
+    ${expenseFields(item)}
+    <button type="button" data-action="toggle-exclude">제외</button>
+  </li>`).join("") || '<li class="empty">저장할 내역이 없어요.</li>';
+  document.querySelectorAll("#card-list .edit-row").forEach((rowElement) => {
+    if (cardItems[rowElement.dataset.index].isDuplicate) setCardExcluded(rowElement, true);
+  });
+
+  // 청구 금액이 마이너스인 취소는 다른 거래에 반영되지 않았으므로 직접 확인해야 합니다.
+  const refundCount = canceled.filter((item) => item.charged < 0).length;
+  const warnings = [];
+  if (unreadable > 0) warnings.push(`읽지 못한 줄이 ${unreadable}개 있어요. 엑셀과 비교해 주세요.`);
+  if (refundCount > 0) warnings.push(`환불 ${refundCount}건은 자동으로 빼지 못했어요. 아래 취소 내역을 보고 원래 지출을 고쳐 주세요.`);
+  $("card-warning").textContent = warnings.join(" ");
+
+  $("card-canceled").hidden = canceled.length === 0;
+  $("card-canceled").open = refundCount > 0;
+  $("card-canceled-title").textContent = `저장하지 않는 취소 내역 ${canceled.length}건`;
+  $("card-canceled-list").innerHTML = canceled.map((item) => `
+    <li><span class="name">${escapeHtml(item.merchant)}<small>${item.date}</small></span><b>${formatWon(item.amount)}</b></li>`).join("");
+  renderCardTotal();
+}
+
+function setCardExcluded(rowElement, isExcluded) {
+  setRowDeleted(rowElement, isExcluded);
+  rowElement.querySelector("[data-action=toggle-exclude]").textContent = isExcluded ? "넣기" : "제외";
+}
+
+function includedCardRows() {
+  return [...document.querySelectorAll("#card-list .edit-row:not(.deleted)")];
+}
+
+function renderCardTotal() {
+  const amounts = includedCardRows().map((rowElement) => readExpenseFields(rowElement).amount);
+  $("card-total").textContent = `저장할 내역 ${amounts.length}건 · 합계 ${formatWon(sum(amounts))}`;
+}
+
+$("card-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action=toggle-exclude]");
+  if (!button) return;
+  const rowElement = button.closest(".edit-row");
+  setCardExcluded(rowElement, !rowElement.classList.contains("deleted"));
+  renderCardTotal();
+});
+$("card-list").addEventListener("input", renderCardTotal);
+
+$("card-cancel").addEventListener("click", () => {
+  if (leaveExpenseList()) render();
+});
+
+$("card-save").addEventListener("click", () => {
+  const rowElements = includedCardRows();
+  if (rowElements.length === 0) return alert("저장할 내역이 없습니다.");
+
+  const expenses = rowElements.map((rowElement) =>
+    ({ id: makeId(), ...readExpenseFields(rowElement), card: cardItems[rowElement.dataset.index].card }));
+  const invalidFields = rowElements.flatMap((rowElement, index) => findInvalidFields(rowElement, expenses[index]));
+  if (invalidFields.length > 0) return showInvalidFields(invalidFields);
+
+  const monthKeys = [...new Set(expenses.map((expense) => expense.date.slice(0, 7)))].sort();
+  const previewItems = cardItems;
+  cardItems = null;
+  const saved = changeData((copy) => {
+    copy.expenses.push(...expenses.reverse()); // 엑셀은 최근 거래가 위에 있으므로 뒤집어서 오래된 것부터 넣습니다.
+    // 아직 오지 않은 달의 계획은 확정하지 않습니다. 이번 달에 고친 계획이 다음 달에도 이어져야 합니다.
+    const thisMonth = toDateText(new Date()).slice(0, 7);
+    monthKeys.filter((monthKey) => monthKey <= thisMonth).forEach((monthKey) => keepMonthPlan(copy, monthKey));
+  });
+  if (!saved) {
+    cardItems = previewItems; // 저장하지 못했으면 확인하던 내용을 그대로 둡니다.
+    return;
+  }
+  showInputTab(false);
+  goToMonth(monthKeys.includes(currentMonth) ? currentMonth : monthKeys.at(-1));
+  window.scrollTo(0, 0);
+  const counts = monthKeys.map((monthKey) => {
+    const [year, month] = monthKey.split("-");
+    return `${year}년 ${Number(month)}월 ${expenses.filter((expense) => expense.date.startsWith(monthKey)).length}건`;
+  });
+  alert(`${expenses.length}건을 저장했어요.\n${counts.join("\n")}`);
 });
 
 // ---------- 지출 분류 설정 ----------
@@ -765,7 +975,7 @@ $("import-file").addEventListener("change", async (event) => {
 // 다른 탭에서 기록을 바꾸면 이 탭에도 반영합니다.
 window.addEventListener("storage", (event) => {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
-  if (hasUnsavedList()) alert("다른 탭에서 기록이 바뀌어 목록 수정을 취소했어요.");
+  if (hasUnsavedList()) alert("다른 탭에서 기록이 바뀌어 저장하지 않은 내용을 취소했어요.");
   data = loadData();
   goToMonth(currentMonth);
 });

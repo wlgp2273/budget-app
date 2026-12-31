@@ -191,6 +191,13 @@ function isValidFixedCategories(names) {
   return Array.isArray(names) && names.length > 0 && names.every(isName) && new Set(names).size === names.length;
 }
 
+// 엑셀로 올린 지출에만 있는 원래 거래 정보입니다.
+function isValidCard(card) {
+  return isObject(card) && isName(card.company) && isName(card.merchant) &&
+    isDateText(card.date) && isAmount(card.amount) &&
+    (card.round === undefined || isName(card.round)); // 할부 회차
+}
+
 function isValidData(data) {
   return isObject(data) && data.version === 1 &&
     isValidCategories(data.categories) && isValidFixedCategories(data.fixedCategories) &&
@@ -199,6 +206,7 @@ function isValidData(data) {
     Array.isArray(data.expenses) &&
     data.expenses.every((expense) => isObject(expense) &&
       isDateText(expense.date) && isAmount(expense.amount) && expense.amount > 0 &&
-      isName(expense.category) && typeof expense.memo === "string") &&
+      isName(expense.category) && typeof expense.memo === "string" &&
+      (expense.card === undefined || isValidCard(expense.card))) &&
     hasUniqueIds(data.expenses);
 }

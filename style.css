@@ -56,7 +56,7 @@ h2 { margin: 32px 8px 12px; font-size: 20px; font-weight: 700; }
 .screen > h2:first-child, #expense-new > h2 { margin-top: 12px; font-size: 24px; }
 p { margin: 0; }
 .hint { margin-bottom: 10px; color: var(--gray); font-size: 14px; }
-.screen > .hint { padding: 0 8px; }
+.screen > .hint, #expense-saved > .hint { padding: 0 8px; }
 
 .card { margin: 12px 0; padding: 22px; background: white; border-radius: 22px; }
 .card > .hint:last-child { margin-bottom: 0; }
@@ -179,8 +179,9 @@ progress.over::-moz-progress-bar { background: var(--red); }
 /* 지출 목록 한꺼번에 수정 */
 .list-title { display: flex; align-items: center; justify-content: space-between; margin: 32px 0 12px; }
 .list-title h2 { margin: 0 8px; }
-.list-title button { min-height: 40px; padding: 4px 16px; border-radius: 12px; background: var(--blue-light); color: #1558bd; font-size: 14px; }
-#expense-new[hidden] + .list-title { margin-top: 12px; }
+.list-title button { display: flex; align-items: center; gap: 5px; min-height: 40px; margin: -4px 0; padding: 4px 14px 4px 12px; border-radius: 20px; background: white; box-shadow: 0 1px 4px rgb(25 31 40 / 8%); color: var(--blue); font-size: 14px; }
+.list-title svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+#expense-new[hidden] ~ #expense-saved .list-title { margin-top: 12px; }
 .list .edit-row { gap: 6px; padding: 14px 0; }
 .list .edit-row + .edit-row { border-top: 1px solid var(--field); }
 .edit-row input, .edit-row select {
@@ -203,13 +204,42 @@ progress.over::-moz-progress-bar { background: var(--red); }
 .edit-row.deleted input, .edit-row.deleted select { opacity: 0.4; text-decoration: line-through; }
 .edit-row.deleted button { color: var(--text-soft); }
 .edit-row input.invalid { outline: 2px solid var(--red); outline-offset: -2px; }
-#expense-edit-bar {
+.list .edit-row .name { flex: 0 0 100%; }
+.save-bar {
   position: sticky;
   bottom: calc(66px + env(safe-area-inset-bottom)); /* 하단 메뉴 바로 위 */
   margin: 12px -14px 0;
   padding: 10px 14px 14px;
   background: var(--background);
 }
+
+/* 입력 방법 고르기: 직접 입력 / 카드 내역 불러오기 */
+.tabs { display: flex; gap: 4px; padding: 4px; background: #e5e8eb; border-radius: 16px; }
+.tabs button { flex: 1; min-height: 44px; padding: 4px 8px; border-radius: 12px; background: transparent; font-size: 15px; }
+.tabs button[aria-pressed="true"] { background: white; color: var(--text); font-weight: 700; box-shadow: 0 1px 4px rgb(25 31 40 / 10%); }
+
+/* 카드 내역 엑셀 올리기 */
+#card-file-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin: 18px 0 14px;
+  padding: 26px 16px;
+  border: 1.5px dashed #a9c8f5;
+  border-radius: 18px;
+  background: #f5f9ff;
+  color: var(--blue);
+  font-size: 17px;
+  font-weight: 700;
+}
+#card-file-button svg { width: 32px; height: 32px; margin-bottom: 8px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#card-file-button small { color: var(--gray); font-size: 13px; font-weight: 500; }
+#card-upload .hint { text-align: center; }
+#card-preview > h2 { margin-top: 12px; font-size: 24px; }
+#card-preview > .hint { padding: 0 8px; }
+#card-preview .hint.minus { color: var(--red); }
+#card-canceled-list { margin-top: 16px; padding: 0; }
 
 /* 분류 설정 (누르면 펼쳐집니다) */
 summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: -11px 0; font-weight: 600; cursor: pointer; }
